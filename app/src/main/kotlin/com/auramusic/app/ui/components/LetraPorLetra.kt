@@ -22,6 +22,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.TextUnit
+import com.auramusic.app.data.api.PalabrasDeLinea
 
 /*
  * Línea de la letra que se va rellenando letra por letra (ExtMusic 1.4.4), como en las
@@ -45,7 +46,10 @@ import androidx.compose.ui.unit.TextUnit
  * de CPU en el visor.
  */
 
-private const val MS_POR_LETRA = 160L
+// Lo que tarda una letra en cantarse, medido sobre las marcas de LRCLIB de líneas seguidas
+// (80–95 ms por letra). Con 160 el relleno iba casi el doble de lento que la voz en las líneas
+// con hueco largo hasta la siguiente (1.4.4: «totalmente desincronizada»).
+private const val MS_POR_LETRA = 90L
 private const val MARGEN_FIN_MS = 300L
 private const val MIN_DURACION_MS = 400L
 
@@ -79,6 +83,53 @@ internal fun bordeEnLetras(posMs: Long, inicioMs: Long, duracionMs: Long, letras
 }
 
 /**
+ * Las palabras de una línea con su posición en el texto (1.4.5, tiempos de LRCLIB): para cada
+ * una, desde qué letra empieza, cuántas letras tiene sin el espacio, cuándo empieza y cuánto
+ * se tarda en rellenarla (nunca más que lo que queda hasta la siguiente).
+ */
+internal class MapaPalabras(
+    val inicioMs: LongArray, val desde: IntArray, val largo: IntArray, val duracionMs: LongArray
+)
+
+private const val MS_POR_LETRA_PALABRA = 110L
+private const val MS_BASE_PALABRA = 200L
+
+/** null si las palabras no son exactamente el texto de la línea: entonces se usa el cálculo estimado. */
+internal fun mapaDePalabras(texto: String, p: PalabrasDeLinea?): MapaPalabras? {
+    val ps = p?.palabras ?: return null
+    if (ps.isEmpty()) return null
+    val completo = ps.joinToString("") { it.texto }
+    if (completo.trim() != texto.trim()) return null
+    val margen = completo.length - completo.trimStart().length
+    val n = ps.size
+    val inicio = LongArray(n) { ps[it].inicioMs }
+    val desde = IntArray(n); val largo = IntArray(n); val dur = LongArray(n)
+    var acumulado = 0
+    for (i in 0 until n) {
+        desde[i] = (acumulado - margen).coerceAtLeast(0)
+        largo[i] = ps[i].texto.trim().length
+        acumulado += ps[i].texto.length
+        val siguiente = if (i + 1 < n) inicio[i + 1] else p.finMs
+        dur[i] = minOf(siguiente - inicio[i], largo[i] * MS_POR_LETRA_PALABRA + MS_BASE_PALABRA).coerceAtLeast(120L)
+    }
+    return MapaPalabras(inicio, desde, largo, dur)
+}
+
+/**
+ * Borde del relleno (en letras) con tiempos por palabra: cada palabra se rellena desde que empieza
+ * y, si la siguiente tarda en llegar (una pausa), el relleno se queda al final de la palabra
+ * esperándola. La última pasa el borde suave para quedar toda en blanco.
+ */
+internal fun bordeConPalabras(m: MapaPalabras, posMs: Long): Float {
+    if (posMs < m.inicioMs[0]) return 0f
+    var w = m.inicioMs.size - 1
+    while (w > 0 && m.inicioMs[w] > posMs) w--
+    val avance = ((posMs - m.inicioMs[w]).toFloat() / m.duracionMs[w]).coerceIn(0f, 1f)
+    val ultima = w == m.inicioMs.size - 1
+    return m.desde[w] + avance * (m.largo[w] + if (ultima) BORDE_EN_LETRAS else 1f)
+}
+
+/**
  * La línea que suena, con el relleno letra por letra. [posMs] ya trae el retraso de letra
  * de Ajustes. Mismo texto y mismo estilo que la línea normal del visor (por eso TalkBack la
  * lee igual); solo cambia cómo se pinta.
@@ -92,8 +143,10 @@ internal fun TextoLetraPorLetra(
     latido: () -> Float,
     fontSize: TextUnit,
     lineHeight: TextUnit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    palabras: PalabrasDeLinea? = null
 ) {
+    val mapa = remember(texto, palabras) { mapaDePalabras(texto, palabras) }
     val diseno = remember { arrayOfNulls<TextLayoutResult>(1) }
     val duracion = remember(texto, inicioMs, finMs) { duracionCantadaMs(texto.length, inicioMs, finMs) }
     val posActual by rememberUpdatedState(posMs)
@@ -128,7 +181,9 @@ internal fun TextoLetraPorLetra(
                 // Si lleva más de 250 ms sin cambiar (pausa, cargando), no se avanza nada.
                 val desde = ahora - ultima[1]
                 val extra = if (desde < 250L) desde.coerceAtMost(100L) else 0L
-                pintarRelleno(d, bordeEnLetras(pos + extra, inicioMs, duracion, texto.length), texto.length)
+                val borde = mapa?.let { bordeConPalabras(it, pos + extra) }
+                    ?: bordeEnLetras(pos + extra, inicioMs, duracion, texto.length)
+                pintarRelleno(d, borde, texto.length)
             }
         )
     }

@@ -716,7 +716,7 @@ class InnertubeClient @Inject constructor() {
         if (durationSec > 0) {
             lrclib.filter { !it.sincronizada.isNullOrBlank() && it.encaja(durationSec) }
                 .minByOrNull { kotlin.math.abs(it.duracionS - durationSec) }
-                ?.let { c -> parseLrc(c.sincronizada!!).takeIf { it.isNotEmpty() }?.let { return LyricsResult(it, true, "LRCLIB") } }
+                ?.let { c -> parseLrc(c.sincronizada!!).takeIf { it.isNotEmpty() }?.let { return LyricsResult(ponerPalabras(it, c.archivo), true, "LRCLIB") } }
             letrasKugou(title, artist, durationSec, exigirDuracion = true)?.let { return it }
         }
         // Sin versión que coincida: la letra igual sirve, pero sin resaltar líneas.
@@ -734,14 +734,15 @@ class InnertubeClient @Inject constructor() {
         lineas.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
             ?.let { l -> LyricsResult(l.mapIndexed { i, t -> LyricLine(i * 3000L, t) }, false, fuente) }
 
-    private class CandidataLrclib(val duracionS: Double, val sincronizada: String?, val plana: String?) {
+    private class CandidataLrclib(val duracionS: Double, val sincronizada: String?, val plana: String?, val archivo: String? = null) {
         fun encaja(durationSec: Int) = duracionS > 0 && kotlin.math.abs(duracionS - durationSec) <= TOLERANCIA_LETRA_S
     }
 
     private fun candidataDe(o: JsonObject) = CandidataLrclib(
         o["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
         o["syncedLyrics"]?.jsonPrimitive?.contentOrNull,
-        o["plainLyrics"]?.jsonPrimitive?.contentOrNull
+        o["plainLyrics"]?.jsonPrimitive?.contentOrNull,
+        o["lyricsfile"]?.jsonPrimitive?.contentOrNull   // 1.4.5: tiempos por palabra (LetraPorPalabras.kt)
     )
 
     // /api/get (si se sabe la duración) y /api/search: LRCLIB a veces devuelve en /get
@@ -1040,5 +1041,5 @@ const val TIEMPO_CONEXION_AUDIO_S = 10L
 /** Identifica el archivo exacto de YouTube: dos con la misma calidad pueden ser distintos. */
 data class ArchivoAudio(val itag: Int, val clen: Long)
 data class AudioInfo(val url: String, val bitrate: Int, val mimeType: String, val archivo: ArchivoAudio? = null)
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricLine(val timeMs: Long, val text: String, val palabras: PalabrasDeLinea? = null)
 data class LyricsResult(val lines: List<LyricLine>, val isSynced: Boolean, val source: String)

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.auramusic.app.R
 import com.auramusic.app.data.api.LyricsResult
+import com.auramusic.app.data.api.PalabrasDeLinea
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlin.math.cos
@@ -74,7 +75,7 @@ import kotlin.math.sin
 // ─── Modelo de lo que se dibuja ───────────────────────────────────────────────
 
 /** Una línea del visor; las de interludio (instrumental) se pintan como "♫". */
-private data class LineaVisor(val timeMs: Long, val texto: String, val interludio: Boolean)
+private data class LineaVisor(val timeMs: Long, val texto: String, val interludio: Boolean, val palabras: PalabrasDeLinea? = null)
 
 // Silencio mínimo para mostrar "♫": con menos, la línea anterior sigue resaltada.
 private const val SILENCIO_MIN_MS = 4_000L
@@ -103,7 +104,7 @@ private fun lineasDe(letra: LyricsResult): List<LineaVisor> {
         if (x.text.isBlank()) {
             if (siguiente == null || siguiente - x.timeMs >= SILENCIO_MIN_MS) res += LineaVisor(x.timeMs, "", true)
         } else {
-            res += LineaVisor(x.timeMs, x.text.trim(), false)
+            res += LineaVisor(x.timeMs, x.text.trim(), false, x.palabras)
             if (!conMarcas) {
                 val fin = x.timeMs + duracionEstimada(x.text.trim())
                 if (siguiente == null || siguiente - fin >= SILENCIO_MIN_MS) res += LineaVisor(fin, "", true)
@@ -406,6 +407,7 @@ private fun ListaLetras(
                         texto = l.texto,
                         inicioMs = l.timeMs,
                         finMs = lineas.getOrNull(i + 1)?.timeMs,
+                        palabras = l.palabras,
                         posMs = posMs,
                         latido = latido,
                         fontSize = (tamanoSp * 1.55f).sp,
