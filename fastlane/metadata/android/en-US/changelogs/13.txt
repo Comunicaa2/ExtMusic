@@ -1,2 +1,0 @@
-• Fix: lyrics fill follows the voice, word by word
-• Includes everything new in 1.4.4: profiles with their own downloads and queue, letter-by-letter lyrics and one color per cover

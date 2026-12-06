@@ -681,7 +681,9 @@ private data class AjustesRespaldo(
     val mostrarLetras: Boolean? = null,
     val letrasAutomaticas: Boolean? = null,
     val tamanoLetras: Int? = null,
-    val retrasoLetrasMs: Int? = null
+    val retrasoLetrasMs: Int? = null,
+    val letraPorLetra: Boolean? = null,
+    val fuenteLetras: String? = null
 ) {
     // Los rangos los vuelve a acotar RepositorioPreferencias.restaurar().
     fun aplicarSobre(a: AppSettings) = a.copy(
@@ -712,7 +714,9 @@ private data class AjustesRespaldo(
         showLyrics = mostrarLetras ?: a.showLyrics,
         letrasAutomaticas = letrasAutomaticas ?: a.letrasAutomaticas,
         tamanoFuenteLetras = tamanoLetras ?: a.tamanoFuenteLetras,
-        retrasoLetrasMs = retrasoLetrasMs ?: a.retrasoLetrasMs
+        retrasoLetrasMs = retrasoLetrasMs ?: a.retrasoLetrasMs,
+        letraPorLetra = letraPorLetra ?: a.letraPorLetra,
+        fuenteLetras = enumO(fuenteLetras, a.fuenteLetras)
     )
 }
 
@@ -730,7 +734,8 @@ private fun AppSettings.aRespaldo() = AjustesRespaldo(
     incrustarCaratula = incrustarCaratula, descargarLetras = descargarLetras,
     descargaSoloWifi = descargarSoloWifi, descargasSimultaneas = descargasSimultaneas,
     cacheMaximoMb = cacheMaximoMb, mostrarLetras = showLyrics, letrasAutomaticas = letrasAutomaticas,
-    tamanoLetras = tamanoFuenteLetras, retrasoLetrasMs = retrasoLetrasMs
+    tamanoLetras = tamanoFuenteLetras, retrasoLetrasMs = retrasoLetrasMs, letraPorLetra = letraPorLetra,
+    fuenteLetras = fuenteLetras.name
 )
 
 private fun SongEntity.aRespaldo() = CancionRespaldo(

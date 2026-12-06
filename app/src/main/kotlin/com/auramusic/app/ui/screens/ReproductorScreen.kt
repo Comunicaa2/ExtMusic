@@ -228,6 +228,7 @@ fun NowPlayingScreen(navController: NavController, playerViewModel: PlayerViewMo
                 portada = portadaUrl,
                 posMs = posLetra, duracionMs = duracion, reproduciendo = reproduciendo,
                 tamanoSp = settings.tamanoFuenteLetras,
+                letraPorLetra = settings.letraPorLetra,
                 onSeek = { playerViewModel.seekTo(it + retrasoLetra) },
                 onPlayPause = { playerViewModel.togglePlayPause() },
                 onAnterior = { playerViewModel.skipPrevious() },
@@ -490,6 +491,7 @@ private fun MenuReproductor(
         enabled = song != null,
         onClick = { onCerrar(); onAnadirPlaylist() })
     song?.let { s ->
+        com.auramusic.app.ui.components.OpcionCompartir(s) { onCerrar() }
         com.auramusic.app.ui.components.OpcionNoRecomendar(s, vm) { onCerrar() }
     }
     DropdownMenuItem(text = { Text(stringResource(R.string.menu_temporizador)) },

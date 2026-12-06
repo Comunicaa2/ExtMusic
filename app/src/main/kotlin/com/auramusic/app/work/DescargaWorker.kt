@@ -189,7 +189,7 @@ class DescargaWorker @AssistedInject constructor(
         if (ajustes.descargarLetras) {
             runCatching {
                 val seg = ((duracionReal + 500) / 1000).toInt()
-                val res = innertube.getLyrics(title, artist, seg)
+                val res = innertube.getLyrics(title, artist, seg, ajustes.fuenteLetras)
                 if (res != null) guardarLetra(archivoLetra(applicationContext, videoId), res, seg)
             }
         }

@@ -298,14 +298,17 @@ class PlayerViewModel @Inject constructor(
             // Se vuelve a pedir al cambiar de canción y, si faltaba, al volver la red.
             var ultimoId: String? = null
             var letraMejorable = false
-            combine(currentSong.map { it?.id }.distinctUntilChanged(), intentoRed) { id, _ -> id }
-                .collectLatest { id ->
+            var ultimaFuente: com.auramusic.app.domain.model.FuenteLetras? = null
+            val fuenteLetras = repositorioPreferencias.ajustes.map { it.fuenteLetras }.distinctUntilChanged()
+            combine(currentSong.map { it?.id }.distinctUntilChanged(), intentoRed, fuenteLetras) { id, _, fuente -> id to fuente }
+                .collectLatest { (id, fuente) ->
                     if (id.isNullOrBlank()) { lyrics.value = null; ultimoId = null; return@collectLatest }
                     // Ya la tiene (salvo un .lrc guardado que aún se puede mejorar con red).
-                    if (id == ultimoId && lyrics.value != null && !letraMejorable) return@collectLatest
-                    // Al reintentar la misma canción no se borra la que ya se ve.
-                    if (id != ultimoId) lyrics.value = null
+                    if (id == ultimoId && fuente == ultimaFuente && lyrics.value != null && !letraMejorable) return@collectLatest
+                    // Al reintentar la misma canción no se borra la que ya se ve (al cambiar la fuente sí).
+                    if (id != ultimoId || fuente != ultimaFuente) lyrics.value = null
                     ultimoId = id
+                    ultimaFuente = fuente
                     letraMejorable = false
                     // D2: si la canción está descargada y tiene .lrc en disco, lee la
                     // letra LOCAL (offline, sin red) en vez de consultar LRCLIB. Si no
@@ -331,7 +334,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     val seg = ((s.durationMs + 500) / 1000).toInt()
                     val nueva = runCatching {
-                        innertubeClient.getLyrics(s.title, s.artist, seg)
+                        innertubeClient.getLyrics(s.title, s.artist, seg, fuente)
                     }.getOrNull()
                     when {
                         guardada == null -> lyrics.value = nueva

@@ -241,6 +241,7 @@ fun VisorLetrasCompleto(
     duracionMs: Long,
     reproduciendo: Boolean,
     tamanoSp: Int,
+    letraPorLetra: Boolean = false,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
     onAnterior: () -> Unit,
@@ -321,7 +322,7 @@ fun VisorLetrasCompleto(
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                ListaLetras(lineas, activo, letra.isSynced, tamanoSp, posMs, { giro }, onSeek)
+                ListaLetras(lineas, activo, letra.isSynced, tamanoSp, posMs, { giro }, letraPorLetra, onSeek)
             }
 
             // Controles.
@@ -344,6 +345,7 @@ private fun ListaLetras(
     tamanoSp: Int,
     posMs: () -> Long,
     latido: () -> Float,
+    letraPorLetra: Boolean,
     onSeek: (Long) -> Unit
 ) {
     // Abre ya en la línea que suena (si no, bajaba animado desde el principio).
@@ -400,9 +402,10 @@ private fun ListaLetras(
                         indication = null
                     ) { manual = false; onSeek(l.timeMs) }
                     .padding(horizontal = 24.dp, vertical = 10.dp)
-                // 1.4.4: la línea que suena se rellena letra por letra (LetraPorLetra.kt). Sin
-                // sincronizar, en «♫» o con las animaciones del sistema apagadas, como siempre.
-                if (esActiva && !l.interludio && !LocalMovimientoReducido.current) {
+                // 1.4.4: la línea que suena se rellena letra por letra (LetraPorLetra.kt) si el ajuste
+                // «Relleno de la letra» está activo (apagado de fábrica). Sin sincronizar, en «♫» o con
+                // las animaciones del sistema apagadas, como siempre.
+                if (letraPorLetra && esActiva && !l.interludio && !LocalMovimientoReducido.current) {
                     TextoLetraPorLetra(
                         texto = l.texto,
                         inicioMs = l.timeMs,

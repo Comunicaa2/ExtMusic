@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import com.auramusic.app.domain.model.AudioQuality
 import com.auramusic.app.domain.model.CodecAudio
+import com.auramusic.app.domain.model.FuenteLetras
 import com.auramusic.app.util.sinUrls
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import org.schabi.newpipe.extractor.MediaFormat
 import java.util.concurrent.ConcurrentHashMap
@@ -711,13 +713,24 @@ class InnertubeClient @Inject constructor() {
     // videoclip o una en directo tienen otra intro y quedaba desfasada hasta 20 s.
     // Por eso se elige por duración (±TOLERANCIA_LETRA_S) y, si ninguna coincide o
     // no se sabe la duración, se muestra la letra sin sincronizar.
-    suspend fun getLyrics(title: String, artist: String, durationSec: Int): LyricsResult? {
-        val lrclib = candidatasLrclib(title, artist, durationSec)
+    // [fuente]: AUTOMATICA = lo de arriba; LRCLIB = solo LRCLIB (no se consulta KuGou); KUGOU = solo
+    // KuGou (no se consulta LRCLIB). Si la elegida no tiene la letra, no hay letra: no se mezcla.
+    suspend fun getLyrics(title: String, artist: String, durationSec: Int, fuente: FuenteLetras = FuenteLetras.AUTOMATICA): LyricsResult? {
+        val kugouPermitido = fuente != FuenteLetras.LRCLIB
+        // En Automática hay KuGou de reserva: si LRCLIB está caído o muy lento no se le espera 50 s
+        // (25 de conexión + 25 de lectura, dos veces), solo ESPERA_LRCLIB_AUTO_MS. En «Solo LRCLIB»
+        // no hay reserva que proteger, así que se le espera el tiempo normal.
+        val lrclib = when (fuente) {
+            FuenteLetras.KUGOU -> emptyList()
+            FuenteLetras.AUTOMATICA ->
+                withTimeoutOrNull(ESPERA_LRCLIB_AUTO_MS) { candidatasLrclib(title, artist, durationSec) }.orEmpty()
+            FuenteLetras.LRCLIB -> candidatasLrclib(title, artist, durationSec)
+        }
         if (durationSec > 0) {
             lrclib.filter { !it.sincronizada.isNullOrBlank() && it.encaja(durationSec) }
                 .minByOrNull { kotlin.math.abs(it.duracionS - durationSec) }
                 ?.let { c -> parseLrc(c.sincronizada!!).takeIf { it.isNotEmpty() }?.let { return LyricsResult(ponerPalabras(it, c.archivo), true, "LRCLIB") } }
-            letrasKugou(title, artist, durationSec, exigirDuracion = true)?.let { return it }
+            if (kugouPermitido) letrasKugou(title, artist, durationSec, exigirDuracion = true)?.let { return it }
         }
         // Sin versión que coincida: la letra igual sirve, pero sin resaltar líneas.
         val cercana = lrclib.minByOrNull { if (durationSec > 0) kotlin.math.abs(it.duracionS - durationSec) else 0.0 }
@@ -726,6 +739,7 @@ class InnertubeClient @Inject constructor() {
                 ?: c.sincronizada?.let { s -> parseLrc(s).joinToString("\n") { it.text } }?.takeIf { it.isNotBlank() }
         }
         if (texto != null) return sinSincronizar(texto.lines(), "LRCLIB")
+        if (!kugouPermitido) return null
         return letrasKugou(title, artist, durationSec, exigirDuracion = false)
             ?.let { sinSincronizar(it.lines.map { l -> l.text }, it.source) }
     }
@@ -1030,6 +1044,9 @@ data class PaginaColeccion(
 )
 /** Diferencia máxima de duración para dar por buena una letra sincronizada. */
 private const val TOLERANCIA_LETRA_S = 3
+
+// Cuánto se espera a LRCLIB en Automática antes de probar KuGou (sus respuestas normales tardan 1–4 s).
+private const val ESPERA_LRCLIB_AUTO_MS = 10_000L
 
 /**
  * Espera máxima para conectar con un servidor de audio (comprobación y reproducción).

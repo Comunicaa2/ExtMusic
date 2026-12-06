@@ -1,0 +1,8 @@
+• New: lyrics fill in following the voice (turn it on in Settings ▸ Lyrics)
+• New: choose the lyrics source: LRCLIB, KuGou or automatic
+• New: share songs and playlists with a YouTube Music link
+• Each cover gives the same color across the app
+• Each profile has its own downloads and queue
+• Download size limit; "Wi-Fi only" also when you like a song
+• More protection against crashes on opening after an update
+• Fix: headset buttons no longer close the app

@@ -13,6 +13,7 @@ import com.auramusic.app.domain.model.AppSettings
 import com.auramusic.app.domain.model.AudioQuality
 import com.auramusic.app.domain.model.CodecAudio
 import com.auramusic.app.domain.model.FormatoDescarga
+import com.auramusic.app.domain.model.FuenteLetras
 import com.auramusic.app.domain.model.TemaApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,8 @@ class RepositorioPreferencias @Inject constructor(
         val TEMA             = stringPreferencesKey("tema")
         val DESENFOQUE_FONDO = booleanPreferencesKey("blur_player_bg")
         val LIQUID_GLASS     = booleanPreferencesKey("liquid_glass")
+        val LETRA_POR_LETRA  = booleanPreferencesKey("letra_por_letra")
+        val FUENTE_LETRAS    = stringPreferencesKey("fuente_letras")
         // Reproducción
         val SEGUNDO_PLANO    = booleanPreferencesKey("rep_segundo_plano")
         val CROSSFADE        = intPreferencesKey("rep_crossfade_seg")
@@ -92,6 +95,8 @@ class RepositorioPreferencias @Inject constructor(
                 tema                     = leerTema(prefs[Claves.TEMA]),
                 blurPlayerBg             = prefs[Claves.DESENFOQUE_FONDO] ?: true,
                 liquidGlassEnabled       = prefs[Claves.LIQUID_GLASS] ?: true,
+                letraPorLetra            = prefs[Claves.LETRA_POR_LETRA] ?: false,
+                fuenteLetras             = leerFuenteLetras(prefs[Claves.FUENTE_LETRAS]),
                 // Reproducción
                 reproduccionSegundoPlano = prefs[Claves.SEGUNDO_PLANO] ?: true,
                 crossfadeSegundos        = (prefs[Claves.CROSSFADE] ?: 0).coerceIn(0, 10),
@@ -134,6 +139,8 @@ class RepositorioPreferencias @Inject constructor(
     suspend fun guardarTema(t: TemaApp)                 = editar { it[Claves.TEMA] = t.name }
     suspend fun guardarDesenfoqueFondo(activo: Boolean) = editar { it[Claves.DESENFOQUE_FONDO] = activo }
     suspend fun guardarLiquidGlass(activo: Boolean)     = editar { it[Claves.LIQUID_GLASS] = activo }
+    suspend fun guardarLetraPorLetra(activo: Boolean)   = editar { it[Claves.LETRA_POR_LETRA] = activo }
+    suspend fun guardarFuenteLetras(f: FuenteLetras)    = editar { it[Claves.FUENTE_LETRAS] = f.name }
     // Reproducción
     suspend fun guardarSegundoPlano(activo: Boolean)    = editar { it[Claves.SEGUNDO_PLANO] = activo }
     suspend fun guardarCrossfade(seg: Int)              = editar { it[Claves.CROSSFADE] = seg.coerceIn(0, 10) }
@@ -205,6 +212,8 @@ class RepositorioPreferencias @Inject constructor(
         it[Claves.LETRAS_AUTO] = a.letrasAutomaticas
         it[Claves.LETRAS_TAMANO] = a.tamanoFuenteLetras.coerceIn(12, 28)
         it[Claves.LETRAS_RETRASO] = a.retrasoLetrasMs.coerceIn(-500, 1500)
+        it[Claves.LETRA_POR_LETRA] = a.letraPorLetra
+        it[Claves.FUENTE_LETRAS] = a.fuenteLetras.name
     }
 
     private suspend fun editar(bloque: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
@@ -223,6 +232,11 @@ class RepositorioPreferencias @Inject constructor(
     private fun leerFormato(valor: String?): FormatoDescarga =
         runCatching { FormatoDescarga.valueOf(valor ?: FormatoDescarga.M4A.name) }
             .getOrDefault(FormatoDescarga.M4A)
+
+    // Fuente de letras guardada; por defecto AUTOMATICA (y cualquier valor raro vuelve a ella).
+    private fun leerFuenteLetras(valor: String?): FuenteLetras =
+        runCatching { FuenteLetras.valueOf(valor ?: FuenteLetras.AUTOMATICA.name) }
+            .getOrDefault(FuenteLetras.AUTOMATICA)
 
     // Tema guardado; por defecto OSCURO (la app está diseñada dark-first).
     private fun leerTema(valor: String?): TemaApp =

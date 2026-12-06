@@ -64,6 +64,9 @@ enum class TemaApp(val etiqueta: String) {
     AMOLED("AMOLED (negro puro)"),
 }
 
+/** De dónde salen las letras: AUTOMATICA = LRCLIB y, si no tiene la letra, KuGou. Solo se guarda el `name`. */
+enum class FuenteLetras { AUTOMATICA, LRCLIB, KUGOU }
+
 /** Códec de audio preferido al transmitir (AAC = M4A, Opus = WebM). Lo aplica InnertubeClient. */
 enum class CodecAudio { AAC, OPUS }
 
@@ -89,6 +92,9 @@ data class AppSettings(
     val tema: TemaApp = TemaApp.OSCURO,
     val blurPlayerBg: Boolean = true,
     val liquidGlassEnabled: Boolean = true,
+    // Letras: el relleno palabra por palabra del visor a pantalla completa (1.4.4); apagado de fábrica.
+    val letraPorLetra: Boolean = false,
+    val fuenteLetras: FuenteLetras = FuenteLetras.AUTOMATICA,
     // ── Reproducción ───────────────────────────────────────────────────────
     val reproduccionSegundoPlano: Boolean = true,
     val crossfadeSegundos: Int = 0,            // 0..10 s

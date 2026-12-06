@@ -128,6 +128,7 @@ fun MenuCancion(
                     navController.navigate(Screen.Artist.createRoute(extractMainArtist(cancion.artist),
                         cancion.artistId.ifBlank { null }))
                 })
+            OpcionCompartir(cancion) { abierto = false }
             OpcionNoRecomendar(cancion, playerViewModel, alCerrar = { abierto = false })
         }
     }

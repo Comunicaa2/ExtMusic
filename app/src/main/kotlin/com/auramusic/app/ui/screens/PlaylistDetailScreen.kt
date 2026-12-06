@@ -258,11 +258,18 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
     }
 }
 
-/** Comparte la playlist como texto (nombre + lista numerada) por cualquier app. */
+/**
+ * Comparte la playlist como texto (nombre + lista numerada) por cualquier app. Cada
+ * canción de YouTube lleva debajo su enlace de YouTube Music (1.4.4); las del teléfono,
+ * que no tienen enlace, van solo con el nombre.
+ */
 private fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<SongEntity>) {
     val texto = buildString {
         appendLine(nombre)
-        canciones.forEachIndexed { i, s -> appendLine("${i + 1}. ${s.title} — ${s.artist}") }
+        canciones.forEachIndexed { i, s ->
+            appendLine("${i + 1}. ${s.title} — ${s.artist}")
+            com.auramusic.app.ui.components.enlaceYouTubeMusic(s)?.let { appendLine(it) }
+        }
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

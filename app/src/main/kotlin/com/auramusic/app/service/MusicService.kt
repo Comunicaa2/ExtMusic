@@ -102,13 +102,25 @@ class MusicService : MediaSessionService() {
         // El límite (Ajustes ▸ Almacenamiento) se aplica al momento: ver LimiteCacheAudio.
         fun getOrCreateCache(dir: File, ctx: android.content.Context, maximoMb: Int): SimpleCache {
             if (cache == null) {
-                val evictor = LimiteCacheAudio(maximoMb.toLong() * 1024 * 1024, dir)
-                limite = evictor
-                cache = SimpleCache(
-                    File(dir, "audio_cache"),
-                    evictor,
-                    androidx.media3.database.StandaloneDatabaseProvider(ctx)
-                )
+                // Si la caché no se puede abrir (restos de una versión anterior, archivos
+                // dañados), se vacía y se crea de nuevo: es solo audio temporal, y no abrir
+                // la app por esto sería peor que perderlo.
+                fun abrir(): SimpleCache {
+                    val evictor = LimiteCacheAudio(maximoMb.toLong() * 1024 * 1024, dir)
+                    limite = evictor
+                    return SimpleCache(
+                        File(dir, "audio_cache"),
+                        evictor,
+                        androidx.media3.database.StandaloneDatabaseProvider(ctx)
+                    )
+                }
+                cache = try {
+                    abrir()
+                } catch (e: Exception) {
+                    Log.w(TAG, "La caché de audio no abrió; se vacía y se crea de nuevo", e)
+                    File(dir, "audio_cache").deleteRecursively()
+                    abrir()
+                }
             }
             return cache!!
         }
@@ -214,9 +226,18 @@ class MusicService : MediaSessionService() {
         // Fuera de la caché lo que ya está en el teléfono (ver LimpiezaCache).
         scope.launch(Dispatchers.IO) {
             val abierta = cache ?: return@launch
-            val descargadas = songDao.getDownloaded().first().flatMap { listOf(it.id, it.fuente) }.toSet()
-            val liberados = LimpiezaCache.quitarDuplicados(abierta, descargadas)
-            if (liberados > 0) Log.i(TAG, "Caché de audio: ${liberados / 1_048_576} MB duplicados liberados")
+            // Es una limpieza de comodidad: si falla (base de datos ocupada, caché con restos
+            // de otra versión) no debe tumbar la app; el scope del servicio no tiene
+            // manejador de errores y una excepción aquí cerraba la aplicación entera.
+            try {
+                val descargadas = songDao.getDownloaded().first().flatMap { listOf(it.id, it.fuente) }.toSet()
+                val liberados = LimpiezaCache.quitarDuplicados(abierta, descargadas)
+                if (liberados > 0) Log.i(TAG, "Caché de audio: ${liberados / 1_048_576} MB duplicados liberados")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "La limpieza de la caché de audio falló; se deja para otro arranque", e)
+            }
         }
 
         val loadControl = DefaultLoadControl.Builder()

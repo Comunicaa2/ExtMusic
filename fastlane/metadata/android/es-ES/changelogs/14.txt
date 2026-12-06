@@ -1,0 +1,8 @@
+• Nuevo: la letra se rellena siguiendo la voz (actívalo en Ajustes ▸ Letras)
+• Nuevo: elige la fuente de las letras: LRCLIB, KuGou o automática
+• Nuevo: compartir canciones y playlists con enlace de YouTube Music
+• Cada portada da el mismo color en toda la app
+• Cada perfil tiene sus descargas y su cola
+• Descargas con límite; «solo Wi-Fi» también al dar Me gusta
+• Más protección contra cierres al actualizar
+• Arreglo: las teclas del audífono ya no cierran la app

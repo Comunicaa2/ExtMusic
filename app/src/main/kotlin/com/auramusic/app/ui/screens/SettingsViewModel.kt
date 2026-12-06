@@ -10,6 +10,7 @@ import com.auramusic.app.data.repository.RepositorioPreferencias
 import com.auramusic.app.data.repository.RespaldoRepository
 import com.auramusic.app.domain.model.AppSettings
 import com.auramusic.app.domain.model.AudioQuality
+import com.auramusic.app.domain.model.FuenteLetras
 import com.auramusic.app.domain.model.TemaApp
 import com.auramusic.app.service.MusicService
 import com.auramusic.app.service.OffloadRoto
@@ -42,6 +43,8 @@ class SettingsViewModel @Inject constructor(
     // ── Apariencia / interfaz ────────────────────────────────────────────────
     fun setTema(t: TemaApp)  = lanzar { repositorio.guardarTema(t) }
     fun toggleBlurPlayerBg() = lanzar { repositorio.guardarDesenfoqueFondo(!settings.value.blurPlayerBg) }
+    fun setFuenteLetras(f: FuenteLetras) = lanzar { repositorio.guardarFuenteLetras(f) }
+    fun toggleLetraPorLetra() = lanzar { repositorio.guardarLetraPorLetra(!settings.value.letraPorLetra) }
     fun toggleLiquidGlass()  = lanzar { repositorio.guardarLiquidGlass(!settings.value.liquidGlassEnabled) }
 
     // ── Reproducción ─────────────────────────────────────────────────────────

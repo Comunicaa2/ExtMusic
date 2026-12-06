@@ -30,6 +30,7 @@ import com.auramusic.app.BuildConfig
 import com.auramusic.app.actualizador.FilasActualizacion
 import com.auramusic.app.R
 import com.auramusic.app.domain.model.AudioQuality
+import com.auramusic.app.domain.model.FuenteLetras
 import com.auramusic.app.domain.model.TemaApp
 import com.auramusic.app.ui.theme.cristalDisponible
 import kotlinx.coroutines.launch
@@ -43,6 +44,20 @@ import kotlin.math.roundToInt
         TemaApp.CLARO  -> R.string.tema_claro
         TemaApp.OSCURO -> R.string.tema_oscuro
         TemaApp.AMOLED -> R.string.tema_amoled
+    }
+)
+@Composable fun FuenteLetras.textoUi(): String = stringResource(
+    when (this) {
+        FuenteLetras.AUTOMATICA -> R.string.letras_fuente_auto
+        FuenteLetras.LRCLIB     -> R.string.letras_fuente_lrclib
+        FuenteLetras.KUGOU      -> R.string.letras_fuente_kugou
+    }
+)
+@Composable fun FuenteLetras.descripcionUi(): String = stringResource(
+    when (this) {
+        FuenteLetras.AUTOMATICA -> R.string.letras_fuente_auto_desc
+        FuenteLetras.LRCLIB     -> R.string.letras_fuente_lrclib_desc
+        FuenteLetras.KUGOU      -> R.string.letras_fuente_kugou_desc
     }
 )
 @Composable fun AudioQuality.etiquetaUi(): String = stringResource(
@@ -128,6 +143,7 @@ fun SettingsScreen(navController: NavController) {
 
     // Diálogos
     var dlgTema by remember { mutableStateOf(false) }
+    var dlgFuenteLetras by remember { mutableStateOf(false) }
     var dlgCalidadRepro by remember { mutableStateOf(false) }
     var dlgCalidadDescarga by remember { mutableStateOf(false) }
     var dlgMusicaTelefono by remember { mutableStateOf(false) }
@@ -156,19 +172,26 @@ fun SettingsScreen(navController: NavController) {
         }
     }
 
-    if (dlgTema) OpcionPickerDialog(
+    if (dlgFuenteLetras) com.auramusic.app.ui.components.DialogoOpciones(
+        titulo = stringResource(R.string.letras_fuente_titulo),
+        opciones = FuenteLetras.values().map {
+            com.auramusic.app.ui.components.OpcionConDescripcion(it, it.textoUi(), it.descripcionUi())
+        },
+        actual = s.fuenteLetras, onElegir = { vm.setFuenteLetras(it); dlgFuenteLetras = false }, onCerrar = { dlgFuenteLetras = false }
+    )
+    if (dlgTema) com.auramusic.app.ui.components.DialogoOpciones(
         titulo = stringResource(R.string.ajustes_tema),
-        opciones = TemaApp.values().map { it to it.textoUi() },
+        opciones = TemaApp.values().map { com.auramusic.app.ui.components.OpcionConDescripcion(it, it.textoUi()) },
         actual = s.tema, onElegir = { vm.setTema(it); dlgTema = false }, onCerrar = { dlgTema = false }
     )
-    if (dlgCalidadRepro) OpcionPickerDialog(
+    if (dlgCalidadRepro) com.auramusic.app.ui.components.DialogoOpciones(
         titulo = stringResource(R.string.ajustes_calidad_repro),
-        opciones = AudioQuality.values().map { it to it.textoCompleto() },
+        opciones = AudioQuality.values().map { com.auramusic.app.ui.components.OpcionConDescripcion(it, it.etiquetaUi(), it.descripcionUi()) },
         actual = s.audioQuality, onElegir = { vm.setAudioQuality(it); dlgCalidadRepro = false }, onCerrar = { dlgCalidadRepro = false }
     )
-    if (dlgCalidadDescarga) OpcionPickerDialog(
+    if (dlgCalidadDescarga) com.auramusic.app.ui.components.DialogoOpciones(
         titulo = stringResource(R.string.ajustes_calidad_descarga),
-        opciones = AudioQuality.values().map { it to it.textoCompleto() },
+        opciones = AudioQuality.values().map { com.auramusic.app.ui.components.OpcionConDescripcion(it, it.etiquetaUi(), it.descripcionUi()) },
         actual = s.downloadQuality, onElegir = { vm.setDownloadQuality(it); dlgCalidadDescarga = false }, onCerrar = { dlgCalidadDescarga = false }
     )
     if (dlgMusicaTelefono) {
@@ -388,6 +411,22 @@ fun SettingsScreen(navController: NavController) {
                     subtitle = stringResource(R.string.letras_mostrar_desc),
                     checked = s.showLyrics, onToggle = { vm.toggleShowLyrics() },
                     icon = Icons.Default.Lyrics
+                )
+            }
+            item {
+                SettingsToggleItem(
+                    title = stringResource(R.string.letras_relleno),
+                    subtitle = stringResource(R.string.letras_relleno_desc),
+                    checked = s.letraPorLetra, onToggle = { vm.toggleLetraPorLetra() },
+                    icon = Icons.Default.FormatColorText
+                )
+            }
+            item {
+                SettingsClickItem(
+                    title = stringResource(R.string.letras_fuente_titulo),
+                    subtitle = s.fuenteLetras.textoUi(),
+                    icon = Icons.Default.Language,
+                    onClick = { dlgFuenteLetras = true }
                 )
             }
             item {

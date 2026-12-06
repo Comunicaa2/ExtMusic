@@ -260,6 +260,15 @@
 
     <!-- Letras -->
     <string name="letras_mostrar">Mostrar letras</string>
+    <string name="letras_relleno">Relleno de la letra</string>
+    <string name="letras_fuente_titulo">Fuente de las letras</string>
+    <string name="letras_fuente_auto">Automática</string>
+    <string name="letras_fuente_auto_desc">Usa LRCLIB y, si no tiene la letra, KuGou</string>
+    <string name="letras_fuente_lrclib">Solo LRCLIB</string>
+    <string name="letras_fuente_lrclib_desc">No consulta KuGou: si LRCLIB no la tiene, no hay letra</string>
+    <string name="letras_fuente_kugou">Solo KuGou</string>
+    <string name="letras_fuente_kugou_desc">No consulta LRCLIB. KuGou no trae las palabras sincronizadas</string>
+    <string name="letras_relleno_desc">En la letra a pantalla completa, la línea que suena se va llenando de blanco al ritmo de la voz. Usa un poco más de procesador</string>
     <string name="letras_mostrar_desc">Muestra letras sincronizadas en la pantalla de reproducción</string>
     <string name="letras_auto">Mostrar automáticamente</string>
     <string name="letras_auto_desc">Abre las letras al empezar la canción</string>

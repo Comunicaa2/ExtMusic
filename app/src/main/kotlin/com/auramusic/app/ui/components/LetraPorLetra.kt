@@ -1,5 +1,7 @@
 package com.auramusic.app.ui.components
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.BasicText
@@ -13,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -54,7 +57,26 @@ private const val MARGEN_FIN_MS = 300L
 private const val MIN_DURACION_MS = 400L
 
 /** Cuánto dura el borde suave del relleno, en letras. */
-private const val BORDE_EN_LETRAS = 1.5f
+private const val BORDE_EN_LETRAS = 1.0f
+
+/**
+ * Cuánto se adelanta el relleno con tiempos por palabra (1.4.5): el ojo da por tarde lo que se
+ * enciende justo cuando suena, y entre el reloj del reproductor, el repintado y la salida del
+ * audio siempre se pierden unas decenas de milisegundos.
+ */
+private const val ADELANTO_PALABRAS_MS = 120L
+
+/**
+ * Cada cuántos latidos del fondo (~26 por segundo) se repinta el relleno. En un móvil con memoria de
+ * sobra, en cada uno (se desliza sin tirones); en uno modesto, cada 4.º (~6 por segundo), que fue lo
+ * que midió en el J7 el menor gasto de CPU y de fotogramas.
+ */
+private const val MEMORIA_PARA_REPINTAR_SIEMPRE = 3_500_000_000L
+private fun latidosPorRepintado(contexto: Context): Int {
+    val info = ActivityManager.MemoryInfo()
+    contexto.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+    return if (info.totalMem >= MEMORIA_PARA_REPINTAR_SIEMPRE) 1 else 4
+}
 
 /** Gris de las líneas que no suenan (el mismo del visor). */
 private val Apagada = Color.White.copy(alpha = 0.35f)
@@ -118,15 +140,15 @@ internal fun mapaDePalabras(texto: String, p: PalabrasDeLinea?): MapaPalabras? {
 /**
  * Borde del relleno (en letras) con tiempos por palabra: cada palabra se rellena desde que empieza
  * y, si la siguiente tarda en llegar (una pausa), el relleno se queda al final de la palabra
- * esperándola. La última pasa el borde suave para quedar toda en blanco.
+ * esperándola, ya entera en blanco (el borde suave sale de la palabra). La última, igual.
  */
 internal fun bordeConPalabras(m: MapaPalabras, posMs: Long): Float {
     if (posMs < m.inicioMs[0]) return 0f
     var w = m.inicioMs.size - 1
     while (w > 0 && m.inicioMs[w] > posMs) w--
     val avance = ((posMs - m.inicioMs[w]).toFloat() / m.duracionMs[w]).coerceIn(0f, 1f)
-    val ultima = w == m.inicioMs.size - 1
-    return m.desde[w] + avance * (m.largo[w] + if (ultima) BORDE_EN_LETRAS else 1f)
+    // La palabra termina con su borde ya fuera: se queda entera en blanco mientras espera a la siguiente.
+    return m.desde[w] + avance * (m.largo[w] + BORDE_EN_LETRAS)
 }
 
 /**
@@ -146,15 +168,17 @@ internal fun TextoLetraPorLetra(
     modifier: Modifier = Modifier,
     palabras: PalabrasDeLinea? = null
 ) {
+    val contexto = LocalContext.current
     val mapa = remember(texto, palabras) { mapaDePalabras(texto, palabras) }
     val diseno = remember { arrayOfNulls<TextLayoutResult>(1) }
     val duracion = remember(texto, inicioMs, finMs) { duracionCantadaMs(texto.length, inicioMs, finMs) }
     val posActual by rememberUpdatedState(posMs)
     val latidoActual by rememberUpdatedState(latido)
-    // El borde avanza como mucho ~6 letras por segundo: repintar cada 4.º latido del fondo
-    // (~6/s, una letra por repintado) le quita tres cuartas partes del trabajo de dibujo al hilo
-    // principal. Solo invalida cuando el valor cambia, no con cada latido.
-    val medioLatido = remember { derivedStateOf { (latidoActual() / 4f).toInt() } }
+    // Con poca memoria, repintar cada 4.º latido del fondo (~6/s, una letra por repintado) le quita tres
+    // cuartas partes del trabajo de dibujo al hilo principal; con memoria de sobra, cada latido (más
+    // fluido). Solo invalida cuando el valor cambia, no con cada latido.
+    val porRepintado = remember { latidosPorRepintado(contexto) }
+    val medioLatido = remember { derivedStateOf { (latidoActual() / porRepintado).toInt() } }
     // Última posición leída y cuándo cambió (para suavizar entre un tic y el siguiente).
     val ultima = remember { LongArray(2) }
     Box(modifier) {
@@ -181,7 +205,7 @@ internal fun TextoLetraPorLetra(
                 // Si lleva más de 250 ms sin cambiar (pausa, cargando), no se avanza nada.
                 val desde = ahora - ultima[1]
                 val extra = if (desde < 250L) desde.coerceAtMost(100L) else 0L
-                val borde = mapa?.let { bordeConPalabras(it, pos + extra) }
+                val borde = mapa?.let { bordeConPalabras(it, pos + extra + ADELANTO_PALABRAS_MS) }
                     ?: bordeEnLetras(pos + extra, inicioMs, duracion, texto.length)
                 pintarRelleno(d, borde, texto.length)
             }
