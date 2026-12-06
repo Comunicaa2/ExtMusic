@@ -38,7 +38,7 @@ class DescargaActualizacionWorker(
         val url = inputData.getString(K_URL) ?: return Result.failure()
         val sha256 = inputData.getString(K_SHA256) ?: return Result.failure()
         val tamano = inputData.getLong(K_TAMANO, -1L)
-        if (!url.startsWith(ValidarRelease.PREFIJO_DESCARGA) || tamano <= 0) return Result.failure(fallo(ErrorActualizacion.CATALOGO))
+        if (!ValidarRelease.urlOficial(url) || tamano <= 0) return Result.failure(fallo(ErrorActualizacion.CATALOGO))
 
         val carpeta = carpeta(applicationContext)
         // Solo una actualización guardada a la vez.
@@ -56,6 +56,9 @@ class DescargaActualizacionWorker(
             val http = OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
+                // Tope para la descarga entera: un servidor que manda a cuentagotas no
+                // salta el de lectura. Es lo que Android deja correr a este trabajo.
+                .callTimeout(10, TimeUnit.MINUTES)
                 .build()
             val resumen = MessageDigest.getInstance("SHA-256")
             var bajados = 0L

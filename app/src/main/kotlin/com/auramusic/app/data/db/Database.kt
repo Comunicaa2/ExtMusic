@@ -37,8 +37,8 @@ data class SongEntity(
 )
 
 /**
- * Perfil de gusto: historial, Me gusta, "no recomendar" y playlists propios; las
- * descargas son de todos. Las columnas de `songs` (isLiked, playCount, lastPlayed,
+ * Perfil de gusto: historial, Me gusta, "no recomendar", playlists y descargas
+ * propios (de las descargas, ver [DescargaPerfil]; de la cola, ColasPorPerfil). Las columnas de `songs` (isLiked, playCount, lastPlayed,
  * noRecomendar) son SIEMPRE las del perfil activo; las de los demás esperan en
  * [PerfilCancion]. Cambiar de perfil intercambia ambas en una transacción
  * ([PerfilDao.cambiarA]), así el resto de la app no necesita saber de perfiles.
@@ -144,6 +144,10 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE isDownloaded = 1 ORDER BY title")
     fun getDownloaded(): Flow<List<SongEntity>>
 
+    /** Solo los ids, para saber cuándo cambia qué hay descargado sin leer las filas enteras. */
+    @Query("SELECT id FROM songs WHERE isDownloaded = 1")
+    fun idsDescargadas(): Flow<List<String>>
+
     // Solo lo escuchado: las canciones de otros perfiles están con lastPlayed = 0.
     @Query("SELECT * FROM songs WHERE lastPlayed > 0 ORDER BY lastPlayed DESC LIMIT 20")
     fun getRecentlyPlayed(): Flow<List<SongEntity>>
@@ -153,8 +157,11 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE origen != 'LOCAL' AND lastPlayed > 0 AND noRecomendar = 0 ORDER BY lastPlayed DESC LIMIT 20")
     fun getRecentlyPlayedStreaming(): Flow<List<SongEntity>>
 
-    /** Las canciones de este perfil (escuchadas, Me gusta o marcadas) y las descargadas, que son de todos. */
-    @Query("SELECT * FROM songs WHERE playCount > 0 OR lastPlayed > 0 OR isLiked = 1 OR noRecomendar = 1 OR isDownloaded = 1 ORDER BY lastPlayed DESC")
+    /** Las canciones de este perfil: escuchadas, Me gusta, marcadas o descargadas por él. */
+    @Query("""SELECT * FROM songs WHERE playCount > 0 OR lastPlayed > 0 OR isLiked = 1 OR noRecomendar = 1
+        OR (isDownloaded = 1 AND id IN (SELECT songId FROM descargas_perfil
+            WHERE perfilId = (SELECT id FROM perfiles WHERE activo = 1)))
+        ORDER BY lastPlayed DESC""")
     fun delPerfil(): Flow<List<SongEntity>>
 
     /** Marcadas con "No recomendar" en el perfil activo. */
@@ -273,7 +280,8 @@ interface PlaylistDao {
     @Query("""
         SELECT s.* FROM songs s 
         INNER JOIN playlist_songs ps ON s.id = ps.songId 
-        WHERE ps.playlistId = :playlistId 
+        INNER JOIN playlists p ON p.id = ps.playlistId
+        WHERE ps.playlistId = :playlistId AND p.perfilId = (SELECT id FROM perfiles WHERE activo = 1)
         ORDER BY ps.position
     """)
     fun getPlaylistSongs(playlistId: String): Flow<List<SongEntity>>
@@ -300,6 +308,34 @@ interface PlaylistDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun relacionarSiNoExisten(crossRefs: List<PlaylistSongCrossRef>)
+
+    /** false en cuanto la playlist deja de ser del perfil activo (cambio de perfil o borrada). */
+    @Query("SELECT COUNT(*) > 0 FROM playlists WHERE id = :id AND perfilId = (SELECT id FROM perfiles WHERE activo = 1)")
+    fun esDelActivo(id: String): Flow<Boolean>
+
+    // ── Quitar de una playlist y reordenar ──────────────────────────────────
+    // Solo tocan `playlist_songs`: la canción, su descarga, Me gusta e historial
+    // quedan igual. Comprueban que la playlist sea del perfil activo (una
+    // pantalla de otro perfil puede seguir abierta al volver a Biblioteca).
+
+    // UPDATE y no insertar: si la canción ya no está en la playlist, no vuelve.
+    @Query("UPDATE playlist_songs SET position = :posicion WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun moverA(playlistId: String, songId: String, posicion: Int)
+
+    /** Guarda el orden de [songIds] sin añadir ni quitar canciones. */
+    @Transaction
+    suspend fun guardarOrden(playlistId: String, songIds: List<String>) {
+        if (getById(playlistId) == null) return
+        songIds.forEachIndexed { i, id -> moverA(playlistId, id, i) }
+    }
+
+    /** false si la playlist no es del perfil activo o la canción ya no estaba. */
+    @Transaction
+    suspend fun quitarDelPerfilActivo(playlistId: String, songId: String): Boolean {
+        if (getById(playlistId) == null || cuentaEnPlaylist(playlistId, songId) == 0) return false
+        removeSongFromPlaylist(playlistId, songId)
+        return true
+    }
 }
 
 // ─── Base de datos ─────────────────────────────────────────────────────────
@@ -398,14 +434,15 @@ interface PerfilDao {
 
 @Database(
     entities = [SongEntity::class, ArtistEntity::class, PlaylistEntity::class, PlaylistSongCrossRef::class,
-        PerfilEntity::class, PerfilCancion::class],
-    version = 4,
+        PerfilEntity::class, PerfilCancion::class, DescargaPerfil::class],
+    version = 5,
     exportSchema = true   // esquemas en app/schemas/ para escribir y probar migraciones
 )
 abstract class AuraDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun perfilDao(): PerfilDao
+    abstract fun descargaPerfilDao(): DescargaPerfilDao
 }
 
 // ─── Migraciones ─────────────────────────────────────────────────────────────

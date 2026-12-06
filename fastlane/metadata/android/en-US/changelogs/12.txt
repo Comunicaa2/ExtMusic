@@ -1,0 +1,10 @@
+• New: lyrics fill in letter by letter
+• Each cover gives the same color across the app
+• Remove songs from a playlist from the ⋮ menu
+• Each profile has its own downloads and queue
+• Shuffle and repeat are remembered per profile
+• Very large backups are saved in several parts
+• A backup never overwrites another file
+• Download size limit; "Wi-Fi only" also when you like a song
+• Fix: headset buttons no longer close the app
+• Fixes in the ⋮ menu and in accessibility

@@ -3,8 +3,10 @@ package com.auramusic.app.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -17,20 +19,32 @@ import java.util.zip.GZIPOutputStream
  * el destino se abría (y se vaciaba) antes de generar el contenido: si algo fallaba
  * o Android cerraba la app, la copia anterior quedaba en 10 bytes.
  *
+ * Y desde la 1.4.4 nunca se escribe sobre un archivo que ya tiene contenido
+ * ([DestinoOcupado]): el selector deja elegir uno sin preguntar.
+ *
  * 1. Todo va a un temporal de la caché, que se lee entero (gzip comprueba su CRC).
  * 2. Solo entonces se abre el destino y se copian los bytes.
  * 3. Se relee el destino y se compara.
  *
- * Queda un hueco que no se puede cerrar con el selector de Android: si la app muere
- * durante esa copia final, el destino puede quedar cortado.
+ * Queda un hueco: si la app muere durante la copia final, el archivo nuevo puede
+ * quedar cortado. Las copias anteriores no se tocan. Si un destino (nube) no dice su
+ * tamaño se intenta leer su primer byte; si tampoco se puede, se escribe como antes.
  */
 object EscrituraRespaldo {
     private const val TAG = "Respaldo"
     private const val PREFIJO = "respaldo-"
     private const val SUFIJO = ".tmp"
 
+    /** El archivo elegido ya tiene contenido: no se sobrescribe. */
+    class DestinoOcupado : IOException("El archivo elegido ya tiene contenido")
+
+    private enum class Destino { VACIO, OCUPADO, NO_SE_SABE }
+
     /** [generar] escribe el contenido sin comprimir; aquí se comprime con gzip. */
     fun escribir(contexto: Context, destino: Uri, generar: (OutputStream) -> Unit) {
+        // Antes de generar nada, y fuera del try: un archivo ocupado no se toca.
+        val estado = estadoDestino(contexto, destino)
+        if (estado == Destino.OCUPADO) throw DestinoOcupado()
         var temporal: File? = null
         var destinoAbierto = false
         try {
@@ -45,7 +59,10 @@ object EscrituraRespaldo {
             val salida = contexto.contentResolver.openOutputStream(destino, "wt")
                 ?: throw IOException("No se pudo abrir el archivo de destino")
             destinoAbierto = true
-            salida.use { s -> listo.inputStream().use { it.copyTo(s) } }
+            salida.use { s ->
+                listo.inputStream().use { it.copyTo(s) }
+                aDisco(s)
+            }
 
             // Algunos destinos (nube) no dejan releer: entonces no hay con qué comparar.
             val escrita = runCatching { contexto.contentResolver.openInputStream(destino)?.use { huella(it) } }
@@ -53,10 +70,51 @@ object EscrituraRespaldo {
                 .getOrNull()
             if (escrita != null && escrita != esperada) throw IOException("La copia guardada no coincide")
         } catch (e: Throwable) {
-            if (!destinoAbierto) borrarSiEstaVacio(contexto, destino)
+            // Si seguro era nuevo, lo que haya es un parcial de ahora: se borra.
+            if (estado == Destino.VACIO) borrarDocumento(contexto, destino)
+            else if (!destinoAbierto) borrarSiEstaVacio(contexto, destino)
             throw e
         } finally {
             temporal?.delete()
+        }
+    }
+
+    // Vale el tamaño que dé el descriptor o la ficha del documento: con que uno diga
+    // que hay algo, está ocupado.
+    private fun estadoDestino(contexto: Context, destino: Uri): Destino {
+        val descriptor = runCatching {
+            contexto.contentResolver.openFileDescriptor(destino, "r")?.use { it.statSize }
+        }.getOrNull()?.takeIf { it >= 0 }
+        val ficha = runCatching {
+            contexto.contentResolver.query(destino, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+            }
+        }.getOrNull()?.takeIf { it >= 0 }
+        val tamanos = listOfNotNull(descriptor, ficha)
+        return when {
+            tamanos.isEmpty() -> if (seLeeAlgo(contexto, destino)) Destino.OCUPADO else Destino.NO_SE_SABE
+            tamanos.any { it > 0 } -> Destino.OCUPADO
+            else -> Destino.VACIO
+        }
+    }
+
+    private fun seLeeAlgo(contexto: Context, destino: Uri): Boolean = runCatching {
+        contexto.contentResolver.openInputStream(destino)?.use { it.read() >= 0 } == true
+    }.getOrDefault(false)
+
+    // Que los bytes lleguen al almacenamiento antes de dar la copia por hecha. Una
+    // tubería (algunas nubes) no se puede sincronizar: se queda como está.
+    private fun aDisco(salida: OutputStream) {
+        salida.flush()
+        if (salida is FileOutputStream) runCatching { salida.fd.sync() }
+            .onFailure { Log.w(TAG, "Sin sincronizar a disco: ${it.javaClass.simpleName}") }
+    }
+
+    private fun borrarDocumento(contexto: Context, destino: Uri) {
+        runCatching {
+            if (DocumentsContract.isDocumentUri(contexto, destino)) {
+                DocumentsContract.deleteDocument(contexto.contentResolver, destino)
+            }
         }
     }
 

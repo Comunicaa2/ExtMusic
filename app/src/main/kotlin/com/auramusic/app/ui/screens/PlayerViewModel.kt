@@ -31,6 +31,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import javax.inject.Inject
@@ -52,7 +53,9 @@ class PlayerViewModel @Inject constructor(
     private val recommendationRepository: RecommendationRepository,
     private val repositorioPreferencias: RepositorioPreferencias,
     private val reproduccionAutomatica: ReproduccionAutomatica,
-    private val perfilDao: com.auramusic.app.data.db.PerfilDao
+    private val perfilDao: com.auramusic.app.data.db.PerfilDao,
+    private val registroFallos: com.auramusic.app.work.RegistroFallosDescarga,
+    private val descargasPerfil: com.auramusic.app.data.db.DescargaPerfilDao
 ) : ViewModel() {
 
     private val TAG = "AuraVM"
@@ -89,7 +92,9 @@ class PlayerViewModel @Inject constructor(
     val aleatorio = repositorioPreferencias.ajustes.map { it.colaAleatoria }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     // Orden de las siguientes antes de barajar (mediaIds), para volver a él al apagarlo.
-    private var ordenAntesDeBarajar: List<String>? = null
+    private var ordenAntesDeBarajar: List<String>?
+        get() = com.auramusic.app.service.ColasPorPerfil.orden(context)
+        set(valor) = com.auramusic.app.service.ColasPorPerfil.guardarOrden(context, valor)
     val modoRepetir = MutableStateFlow(Player.REPEAT_MODE_OFF)
     // ── Tarjeta "Artista" del reproductor ─────────────────────────────────
     val artistaActual = MutableStateFlow<PaginaArtista?>(null)
@@ -117,7 +122,7 @@ class PlayerViewModel @Inject constructor(
     // cada pantalla empezaba vacía y se veía "Tu biblioteca está vacía" un instante.
     val likedSongs: StateFlow<List<SongEntity>?> = songDao.getLiked().ocultandoExplicito()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val downloadedSongs: StateFlow<List<SongEntity>?> = songDao.getDownloaded().ocultandoExplicito()
+    val downloadedSongs: StateFlow<List<SongEntity>?> = descargasPerfil.delActivo().ocultandoExplicito()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -141,6 +146,19 @@ class PlayerViewModel @Inject constructor(
     private var watchdogJob: Job? = null      // Bug U: corta el "cargando" infinito
     // Canción pintada sin sonar (cola restaurada en pausa): se cuenta al empezar a sonar.
     private var reproduccionPendiente: String? = null
+    // Mix, Aleatorio o "Reproducir todo" que se está pidiendo.
+    private var trabajoLista: Job? = null
+    // El servicio cambió de cola (otro perfil). La primera vez que se anota el dueño
+    // (antes no había) no es un cambio. Campo, no lambda suelta: SharedPreferences
+    // guarda el listener con referencia débil.
+    private var duenoCola: String? = null
+    private val cambioDeCola = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, clave ->
+        if (clave == com.auramusic.app.service.ColasPorPerfil.DUENO) {
+            val antes = duenoCola
+            duenoCola = prefs.getString(clave, null)
+            if (antes != null && antes != duenoCola) olvidarColaAnterior()
+        }
+    }
 
     // AA: hora (epoch ms) a la que el temporizador pausará, o null si no hay timer.
     val temporizadorActivoHasta = MutableStateFlow<Long?>(null)
@@ -169,6 +187,37 @@ class PlayerViewModel @Inject constructor(
         loadRecommendations()
         observarLetras()
         observarPerfil()
+        observarArchivosDescargados()
+        duenoCola = prefsCola.getString(com.auramusic.app.service.ColasPorPerfil.DUENO, null)
+        prefsCola.registerOnSharedPreferenceChangeListener(cambioDeCola)
+    }
+
+    // Lo recordado de la cola de otro perfil no vale para la que entra.
+    private fun olvidarColaAnterior() {
+        trabajoLista?.cancel()
+        origenCola.value = prefsCola.getString("origen", null)
+        colaActual = emptyList()
+        reproduccionPendiente = null
+        // Un "cargando" o un error de la anterior no se quedan a la vista.
+        cancelarWatchdog()
+        cambiandoCancion = false
+        isLoading.value = false
+        clearError()
+        progressMs.value = 0L
+        durationMs.value = 0L
+    }
+
+    // Al descargar o borrar un archivo, la canción que suena se relee: guardaba la
+    // de antes y el ⋮ no ofrecía descargar hasta cambiar de canción.
+    private fun observarArchivosDescargados() {
+        viewModelScope.launch {
+            songDao.idsDescargadas().distinctUntilChanged().drop(1).collect {
+                val s = currentSong.value ?: return@collect
+                val leida = songDao.getById(s.id) ?: return@collect
+                // Si cambió de pista mientras se leía, no se pisa la nueva.
+                if (currentSong.value?.id == s.id) currentSong.value = leida
+            }
+        }
     }
 
     // ── "No recomendar" (⋮) ─────────────────────────────────────────────────
@@ -224,14 +273,18 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    // Al cambiar de perfil de gusto: sus recomendaciones guardadas y la canción que
-    // suena releída (Me gusta y "No recomendar" son de cada perfil). La música sigue.
+    // Al cambiar de perfil de gusto: sus recomendaciones guardadas y la canción a la
+    // vista releída (Me gusta y "No recomendar" son de cada perfil). La cola la cambia
+    // el servicio.
     private fun observarPerfil() {
         viewModelScope.launch {
             perfilDao.activo().map { it?.id }.distinctUntilChanged().drop(1).collect {
                 recommendations.value = emptyList()
                 loadRecommendations()
-                currentSong.value?.let { s -> songDao.getById(s.id)?.let { currentSong.value = it } }
+                val s = currentSong.value ?: return@collect
+                val leida = songDao.getById(s.id) ?: return@collect
+                // Si la cola ya cambió mientras se leía, no se repone la canción anterior.
+                if (currentSong.value?.id == s.id) currentSong.value = leida
             }
         }
     }
@@ -360,7 +413,8 @@ class PlayerViewModel @Inject constructor(
                 cambiandoCancion = false      // Bug A: cambio confirmado
                 errorJob?.cancel()
                 indiceActual.value = mc.currentMediaItemIndex
-                progressMs.value = 0L
+                // En pausa (cola restaurada) la posición es la guardada, no 0.
+                progressMs.value = if (mc.isPlaying) 0L else mc.currentPosition.coerceAtLeast(0L)
                 // En un paso automático de la cola el estado sigue en READY y
                 // onPlaybackStateChanged no salta: la duración vieja se quedaría.
                 durationMs.value = mediaController?.duration?.coerceAtLeast(0L) ?: 0L
@@ -650,7 +704,7 @@ class PlayerViewModel @Inject constructor(
     fun reproducirListaYtm(lista: PlaylistRef, origen: String? = null, onLista: () -> Unit = {}) {
         if (cargandoListaYtm.value != null) return
         cargandoListaYtm.value = lista.playlistId
-        viewModelScope.launch {
+        trabajoLista = viewModelScope.launch {
             try {
                 // Mix y Aleatorio: sin las marcadas con "No recomendar".
                 val canciones = innertubeClient.colaDePlaylist(lista)
@@ -660,6 +714,7 @@ class PlayerViewModel @Inject constructor(
                     errorMessage.value = context.getString(R.string.error_cola_vacia)
                     return@launch
                 }
+                ensureActive()   // cambió el perfil mientras cargaba
                 reproducirCola(canciones.map { it.toSongEntity() }, 0, origen)
                 onLista()
             } finally {
@@ -677,7 +732,7 @@ class PlayerViewModel @Inject constructor(
         val clave = browseId ?: "respaldo"
         if (cargandoListaYtm.value != null) return
         cargandoListaYtm.value = clave
-        viewModelScope.launch {
+        trabajoLista = viewModelScope.launch {
             try {
                 val todas = browseId?.let { innertubeClient.coleccion(it) }
                 if (todas?.isFailure == true && respaldo.isEmpty()) {
@@ -689,6 +744,7 @@ class PlayerViewModel @Inject constructor(
                 if (canciones.isEmpty()) {
                     errorMessage.value = context.getString(R.string.error_cola_vacia); return@launch
                 }
+                ensureActive()   // cambió el perfil mientras cargaba
                 reproducirCola(canciones.map { it.toSongEntity() }, 0, origen)
                 onLista()
             } finally {
@@ -781,7 +837,9 @@ class PlayerViewModel @Inject constructor(
             val ids = (desde until mc.mediaItemCount).map { mc.getMediaItemAt(it).mediaId }
             if (ids.size < 2) return@launch
             val objetivo: List<Int> = if (activar) {
-                ordenAntesDeBarajar = ids
+                // El botón es común a los perfiles: si esta cola ya estaba barajada,
+                // el orden original que vale es el que se guardó entonces.
+                if (ordenAntesDeBarajar == null) ordenAntesDeBarajar = ids
                 ids.indices.shuffled()
             } else {
                 val orden = ordenAntesDeBarajar ?: return@launch
@@ -981,16 +1039,23 @@ class PlayerViewModel @Inject constructor(
             currentSong.value = s.copy(isLiked = nuevoLike)
             // P: si "Descargar al dar me gusta" está activo y se acaba de dar like a
             // una canción de streaming aún no descargada, encola la descarga (2º plano).
-            if (nuevoLike && !s.isDownloaded && s.origen != OrigenCancion.LOCAL.name &&
-                repositorioPreferencias.ajustes.first().descargarAlDarLike) {
-                encolarDescarga(s)
+            // Las del teléfono ya están en él. Una descargada por otro perfil
+            // (origen LOCAL) sí cuenta: se anota como de este sin bajar nada.
+            val delTelefono = s.origen == OrigenCancion.LOCAL.name && !s.isDownloaded
+            if (nuevoLike && !delTelefono) {
+                val ajustes = repositorioPreferencias.ajustes.first()
+                if (ajustes.descargarAlDarLike) encolarDescarga(s, ajustes.descargarSoloWifi)
             }
         }
     }
 
     // P: encola DescargaWorker para una canción (WorkManager, sobrevive al cierre).
-    private fun encolarDescarga(s: SongEntity) {
-        val videoId = s.fuente.ifBlank { s.id }
+    // Como "Descargar": respeta "Descargar solo con WiFi" y no se repite si ya
+    // está en cola (mismo nombre que usa DownloadViewModel).
+    private suspend fun encolarDescarga(s: SongEntity, soloWifi: Boolean) {
+        // Una ya descargada tiene en `fuente` la ruta del archivo, no el videoId.
+        val videoId = if (s.origen == OrigenCancion.LOCAL.name) s.id else s.fuente.ifBlank { s.id }
+        if (!com.auramusic.app.work.anotarDescarga(context, songDao, descargasPerfil, videoId)) return
         val datos = androidx.work.workDataOf(
             DescargaWorker.KEY_VIDEO_ID to videoId,
             DescargaWorker.KEY_TITLE to s.title,
@@ -998,9 +1063,11 @@ class PlayerViewModel @Inject constructor(
             DescargaWorker.KEY_THUMB to s.thumbnailUrl,
             DescargaWorker.KEY_DURATION to s.durationMs
         )
-        val req = androidx.work.OneTimeWorkRequestBuilder<DescargaWorker>().setInputData(datos).build()
+        registroFallos.quitar(videoId)
+        val req = androidx.work.OneTimeWorkRequestBuilder<DescargaWorker>().setInputData(datos)
+            .setConstraints(com.auramusic.app.work.restriccionesDescarga(soloWifi)).build()
         androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-            DescargaWorker.nombreUnico(s.id), androidx.work.ExistingWorkPolicy.KEEP, req
+            DescargaWorker.nombreUnico(videoId), androidx.work.ExistingWorkPolicy.KEEP, req
         )
     }
 
@@ -1051,6 +1118,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        prefsCola.unregisterOnSharedPreferenceChangeListener(cambioDeCola)
         runCatching {
             context.getSystemService(android.net.ConnectivityManager::class.java)
                 ?.unregisterNetworkCallback(vigilanteRed)

@@ -1,0 +1,10 @@
+• Nuevo: la letra se rellena letra por letra
+• Cada portada da el mismo color en toda la app
+• Quita canciones de una playlist desde el menú ⋮
+• Cada perfil tiene sus descargas y su cola
+• «Aleatorio» y «repetir» se recuerdan por perfil
+• Los backups muy grandes se guardan en partes
+• Un backup nunca sobrescribe otro archivo
+• Descargas con límite; «solo Wi-Fi» también al dar Me gusta
+• Arreglo: las teclas del audífono ya no cierran la app
+• Arreglos de accesibilidad y del menú ⋮

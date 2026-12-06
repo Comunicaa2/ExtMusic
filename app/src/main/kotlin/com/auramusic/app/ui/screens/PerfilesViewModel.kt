@@ -21,7 +21,8 @@ import javax.inject.Inject
 class PerfilesViewModel @Inject constructor(
     @ApplicationContext private val contexto: Context,
     private val perfilDao: PerfilDao,
-    private val songDao: com.auramusic.app.data.db.SongDao
+    private val songDao: com.auramusic.app.data.db.SongDao,
+    private val descargasPerfil: com.auramusic.app.data.db.DescargaPerfilDao
 ) : ViewModel() {
 
     val perfiles: StateFlow<List<PerfilEntity>> =
@@ -57,7 +58,13 @@ class PerfilesViewModel @Inject constructor(
 
     /** El principal y el activo no se borran (el DAO lo comprueba también). */
     fun borrar(id: String) {
-        viewModelScope.launch { if (perfilDao.borrar(id)) ArchivosPerfil.borrar(contexto, id) }
+        viewModelScope.launch {
+            val exclusivas = descargasPerfil.soloDe(id)   // antes: al borrarlo se van sus filas
+            if (!perfilDao.borrar(id)) return@launch
+            ArchivosPerfil.borrar(contexto, id)
+            com.auramusic.app.service.ColasPorPerfil.borrar(contexto, id)
+            com.auramusic.app.work.borrarDescargasDePerfil(contexto, songDao, descargasPerfil, exclusivas)
+        }
     }
 
     private fun limpiar(nombre: String) = nombre.trim().take(40).ifBlank { "Perfil" }

@@ -144,6 +144,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { onResultado(runCatching { respaldoRepo.exportar(destino) }) }
     }
 
+    fun exportarRespaldoEnPartes(carpeta: Uri, base: String, onResultado: (Result<RespaldoRepository.Resumen>) -> Unit) {
+        viewModelScope.launch { onResultado(runCatching { respaldoRepo.exportarEnPartes(carpeta, base) }) }
+    }
+
     fun importarRespaldo(origen: Uri, onResultado: (Result<RespaldoRepository.Resumen>) -> Unit) {
         viewModelScope.launch { onResultado(runCatching { respaldoRepo.importar(origen) }) }
     }

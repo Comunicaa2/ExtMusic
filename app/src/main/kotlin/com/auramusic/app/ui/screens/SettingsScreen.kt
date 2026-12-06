@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.res.pluralStringResource
+import com.auramusic.app.data.repository.EscrituraRespaldo
 import com.auramusic.app.data.repository.RespaldoRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -73,20 +74,42 @@ fun SettingsScreen(navController: NavController) {
     val msgError = stringResource(R.string.respaldo_error)
     val msgGrande = stringResource(R.string.respaldo_grande)
     val msgNoCabe = stringResource(R.string.respaldo_no_cabe)
+    val msgOcupado = stringResource(R.string.respaldo_ocupado)
+    val msgPartesGuardadas = stringResource(R.string.respaldo_partes_guardadas)
+    // Sin argumentos devuelven la frase con los huecos: la de una y la de varias.
+    val msgIncompletaUna = pluralStringResource(R.plurals.respaldo_partes_incompletas, 1)
+    val msgIncompletaVarias = pluralStringResource(R.plurals.respaldo_partes_incompletas, 2)
     val avisar: (String) -> Unit = { m -> scope.launch { snackbar.showSnackbar(m) } }
     val avisarFallo: (Throwable) -> Unit = { e ->
         avisar(when (e) {
             is RespaldoRepository.RespaldoDemasiadoGrande -> msgGrande
             is RespaldoRepository.RespaldoNoCabe -> msgNoCabe
+            is EscrituraRespaldo.DestinoOcupado -> msgOcupado
+            is RespaldoRepository.PartesIncompletas ->
+                (if (e.guardadas == 1) msgIncompletaUna else msgIncompletaVarias).format(e.guardadas, e.total)
             else -> msgError
         })
     }
     var resumenImportado by remember { mutableStateOf<RespaldoRepository.Resumen?>(null) }
+    // Partes que ocupa la biblioteca cuando no cabe en un archivo (0 = sin diálogo).
+    var partesPendientes by remember { mutableStateOf(0) }
+    val pickerPartes = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { carpeta ->
+        if (carpeta != null) vm.exportarRespaldoEnPartes(carpeta, nombreBaseRespaldo()) { r ->
+            r.onSuccess { avisar(msgPartesGuardadas.format(it.partes)) }.onFailure(avisarFallo)
+        }
+    }
+    if (partesPendientes > 0) DialogoRespaldoEnPartes(partesPendientes,
+        onElegir = { partesPendientes = 0; pickerPartes.launch(null) },
+        onCerrar = { partesPendientes = 0 })
     val pickerExportar = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) vm.exportarRespaldo(uri) { r ->
-            r.onSuccess { avisar(msgExportado.format(it.canciones, it.playlists)) }.onFailure(avisarFallo)
+            r.onSuccess { avisar(msgExportado.format(it.canciones, it.playlists)) }.onFailure { e ->
+                if (e is RespaldoRepository.OcupaPartes) partesPendientes = e.partes else avisarFallo(e)
+            }
         }
     }
     val pickerImportar = rememberLauncherForActivityResult(
@@ -99,7 +122,7 @@ fun SettingsScreen(navController: NavController) {
     resumenImportado?.let { r ->
         val downloadVm: DownloadViewModel = hiltViewModel()
         DialogoRespaldoImportado(r,
-            onDescargar = { r.porDescargar.forEach { downloadVm.downloadSong(it.toSearchItem()) }; resumenImportado = null },
+            onDescargar = { r.porDescargar.forEach { downloadVm.volverADescargar(it.toSearchItem()) }; resumenImportado = null },
             onCerrar = { resumenImportado = null })
     }
 
@@ -441,9 +464,7 @@ fun SettingsScreen(navController: NavController) {
                     subtitle = stringResource(R.string.respaldo_exportar_desc),
                     icon = Icons.Default.Backup,
                     onClick = {
-                        val fecha = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
-                            .format(java.util.Date())
-                        pickerExportar.launch("extmusic-$fecha.extmusic")
+                        pickerExportar.launch("${nombreBaseRespaldo()}.extmusic")
                     }
                 )
             }
@@ -653,8 +674,10 @@ private fun DialogoRespaldoImportado(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.respaldo_importado, r.canciones, r.playlists))
+                if (r.partes > 0) Text(stringResource(R.string.respaldo_importada_parte, r.parte, r.partes))
                 if (r.ajustes) Text(stringResource(R.string.respaldo_importado_ajustes))
                 if (r.cola) Text(stringResource(R.string.respaldo_importado_cola))
+                if (r.colaEnSuPerfil) Text(stringResource(R.string.respaldo_importado_cola_perfil))
                 if (r.descartados > 0) Text(pluralStringResource(R.plurals.respaldo_descartados, r.descartados, r.descartados))
                 if (r.perfilesOmitidos > 0) Text(pluralStringResource(R.plurals.respaldo_perfiles_omitidos, r.perfilesOmitidos, r.perfilesOmitidos))
                 if (r.porDescargar.isNotEmpty())
@@ -669,5 +692,20 @@ private fun DialogoRespaldoImportado(
         dismissButton = {
             if (r.porDescargar.isNotEmpty()) TextButton(onClick = onCerrar) { Text(stringResource(R.string.accion_cerrar)) }
         }
+    )
+}
+
+// "extmusic-2026-11-03": el nombre de un backup, sin la extensión.
+private fun nombreBaseRespaldo(): String =
+    "extmusic-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+
+@Composable
+private fun DialogoRespaldoEnPartes(partes: Int, onElegir: () -> Unit, onCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text(stringResource(R.string.respaldo_partes_titulo, partes)) },
+        text = { Text(stringResource(R.string.respaldo_partes_texto, partes)) },
+        confirmButton = { TextButton(onClick = onElegir) { Text(stringResource(R.string.respaldo_elegir_carpeta)) } },
+        dismissButton = { TextButton(onClick = onCerrar) { Text(stringResource(R.string.accion_cancelar)) } }
     )
 }

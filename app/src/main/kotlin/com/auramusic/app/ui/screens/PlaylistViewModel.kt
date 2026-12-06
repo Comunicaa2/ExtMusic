@@ -1,5 +1,6 @@
 package com.auramusic.app.ui.screens
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.auramusic.app.data.db.PERFIL_PRINCIPAL
@@ -9,6 +10,7 @@ import com.auramusic.app.data.db.PlaylistSongCrossRef
 import com.auramusic.app.data.db.SongEntity
 import com.auramusic.app.data.repository.ImportadorPlaylists
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -83,7 +85,25 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistDao.removeSongFromPlaylist(playlistId, songId) }
     }
 
+    /** Quita la canción de esta playlist (no de la biblioteca ni del teléfono). */
+    fun quitarDePlaylist(playlistId: String, songId: String, alFallar: () -> Unit) {
+        viewModelScope.launch {
+            if (intentar { playlistDao.quitarDelPerfilActivo(playlistId, songId) } != true) alFallar()
+        }
+    }
+
+    // Un fallo de la base no cierra la app: null y se avisa. Cancelar no es un fallo.
+    private suspend fun <T> intentar(bloque: suspend () -> T): T? = try {
+        bloque()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("Playlist", "No se pudo cambiar la playlist: ${e.javaClass.simpleName}")
+        null
+    }
+
     fun getPlaylistSongs(playlistId: String) = playlistDao.getPlaylistSongs(playlistId)
+    fun esDelPerfilActivo(playlistId: String) = playlistDao.esDelActivo(playlistId)
 
     /**
      * Carga las canciones de una playlist UNA sola vez (no como Flow) y las
@@ -102,15 +122,13 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /**
-     * Reordena la playlist persistiendo la nueva posición de cada canción (Mejora 9).
-     * El crossref tiene PK (playlistId, songId) con REPLACE, así que reinsertar con
-     * la posición nueva actualiza el orden.
+     * Reordena la playlist persistiendo la nueva posición de cada canción (Mejora 9),
+     * en una transacción y solo actualizando: antes se reinsertaba fila a fila y un
+     * arrastre a la vez que se quitaba una canción podía volver a meterla.
      */
     fun reordenar(playlistId: String, cancionesEnOrden: List<SongEntity>) {
         viewModelScope.launch {
-            cancionesEnOrden.forEachIndexed { i, c ->
-                playlistDao.addSongToPlaylist(PlaylistSongCrossRef(playlistId, c.id, i))
-            }
+            intentar { playlistDao.guardarOrden(playlistId, cancionesEnOrden.map { it.id }) }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.auramusic.app.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.room.withTransaction
 import com.auramusic.app.data.db.AuraDatabase
 import com.auramusic.app.data.db.MAX_PERFILES
@@ -14,6 +15,7 @@ import com.auramusic.app.data.db.SongEntity
 import com.auramusic.app.domain.model.AppSettings
 import com.auramusic.app.domain.model.ID_YOUTUBE
 import com.auramusic.app.domain.model.OrigenCancion
+import com.auramusic.app.service.ColasPorPerfil
 import com.auramusic.app.service.MusicService
 import com.auramusic.app.work.DescargaWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -47,6 +50,9 @@ import javax.inject.Singleton
  * Formato 2: JSON compacto dentro de gzip (~8 veces más pequeño; el CRC de gzip
  * rechaza un archivo corrupto o cortado). Se siguen leyendo los .json del formato 1.
  *
+ * Desde la 1.4.4, si no cabe en un archivo se guarda en varias partes (ver
+ * [PartirRespaldo]), cada una un backup de formato 3 que se importa como cualquiera.
+ *
  * Importar FUSIONA (nunca borra): lo que ya hay en la app se conserva. El archivo
  * puede venir de cualquier sitio, así que no se confía en nada de lo que trae:
  * ids, rutas, tamaños y textos se validan antes de tocar la BD.
@@ -64,18 +70,30 @@ class RespaldoRepository @Inject constructor(
         val playlists: Int,
         val ajustes: Boolean = false,
         val cola: Boolean = false,
+        // La cola se guardó en otro perfil: se verá al cambiar a él.
+        val colaEnSuPerfil: Boolean = false,
         val descartados: Int = 0,
         // Descargadas en el respaldo cuyo archivo no está en este teléfono.
         val porDescargar: List<SongEntity> = emptyList(),
         // Perfiles del backup que no se importaron porque ya había MAX_PERFILES.
-        val perfilesOmitidos: Int = 0
+        val perfilesOmitidos: Int = 0,
+        // Copia en partes: al exportar, cuántas; al importar, además cuál era (si no, 0).
+        val parte: Int = 0,
+        val partes: Int = 0
     )
 
     /** El respaldo pasa de los límites (archivo, texto o número de elementos). */
     class RespaldoDemasiadoGrande : IOException("El respaldo es demasiado grande")
 
-    /** Al exportar: ni dejando fuera lo que sobra cabe en los límites de importar. */
+    /** Al exportar: ni en partes cabe en los límites de importar. */
     class RespaldoNoCabe : IOException("La biblioteca no cabe en un backup")
+
+    /** Al exportar: no cabe en un archivo; hay que elegir carpeta para [partes]. */
+    class OcupaPartes(val partes: Int) : IOException("La biblioteca ocupa $partes partes")
+
+    /** Falló a mitad de las partes: quedaron [guardadas] completas de [total]. */
+    class PartesIncompletas(val guardadas: Int, val total: Int, causa: Throwable) :
+        IOException("Se guardaron $guardadas de $total partes", causa)
 
     private class Instantanea(
         val canciones: List<SongEntity>, val perfiles: List<PerfilRespaldo>,
@@ -83,11 +101,50 @@ class RespaldoRepository @Inject constructor(
     )
 
     suspend fun exportar(destino: Uri): Resumen = withContext(Dispatchers.IO) {
+        val completo = armar()
+        var escrito = completo
+        // Se decide dentro de `escribir`, antes de que abra el destino: si no cabe en
+        // uno, no se deja un archivo nuevo vacío.
+        EscrituraRespaldo.escribir(contexto, destino) { salida ->
+            escrito = if (cabe(completo)) completo else {
+                val partes = partir(completo)
+                if (partes.size > 1) throw OcupaPartes(partes.size)
+                partes.single()
+            }
+            serializar(escrito, salida)
+        }
+        Resumen(escrito.canciones.size, escrito.playlists.size, ajustes = true, cola = escrito.cola != null)
+    }
+
+    /** Las partes, como archivos nuevos "[base]-parte1deN.extmusic" dentro de [carpeta]. */
+    suspend fun exportarEnPartes(carpeta: Uri, base: String): Resumen = withContext(Dispatchers.IO) {
+        val completo = armar()
+        val partes = partir(completo)
+        val padre = DocumentsContract.buildDocumentUriUsingTree(carpeta, DocumentsContract.getTreeDocumentId(carpeta))
+        partes.forEachIndexed { i, parte ->
+            try {
+                val destino = DocumentsContract.createDocument(
+                    contexto.contentResolver, padre, "application/octet-stream",
+                    "$base-parte${i + 1}de${partes.size}.extmusic"
+                ) ?: throw IOException("No se pudo crear el archivo")
+                EscrituraRespaldo.escribir(contexto, destino) { serializar(parte, it) }
+            } catch (e: Exception) {
+                throw PartesIncompletas(i, partes.size, e)
+            }
+        }
+        Resumen(completo.canciones.size, completo.playlists.size, ajustes = true,
+            cola = completo.cola != null, partes = partes.size)
+    }
+
+    private suspend fun armar(): Respaldo {
         // Todo en una transacción: un cambio de perfil a mitad no puede mezclar nada.
         val foto = db.withTransaction {
             val canciones = db.songDao().todas()
             val perfiles = db.perfilDao().lista()
             val activo = perfiles.firstOrNull { it.activo }?.id ?: PERFIL_PRINCIPAL
+            val enElTelefono = canciones.filter { it.isDownloaded }.map { it.id }.toHashSet()
+            val duenos = db.descargaPerfilDao().todas().filter { it.songId in enElTelefono }
+                .groupBy({ it.perfilId }, { it.songId })
             Instantanea(
                 canciones = canciones,
                 perfiles = perfiles.map { p ->
@@ -99,14 +156,16 @@ class RespaldoRepository @Inject constructor(
                     else db.perfilDao().estadoDe(p.id).map {
                         HistorialRespaldo(it.songId, it.isLiked, it.playCount, it.lastPlayed, it.noRecomendar)
                     }
-                    PerfilRespaldo(p.id, p.nombre, p.creado, historial)
+                    PerfilRespaldo(p.id, p.nombre, p.creado, historial, duenos[p.id].orEmpty())
                 },
                 playlists = db.playlistDao().todasDeTodos(),
                 relaciones = db.playlistDao().todasLasRelaciones().groupBy { it.playlistId }
             )
         }
-        val cola = leerCola()
-        val respaldo = Respaldo(
+        // De qué perfil es: al importar vuelve a ese y no al que esté activo.
+        val cola = leerCola()?.copy(perfil = ColasPorPerfil.dueno(contexto) ?: db.perfilDao().activoId(),
+            aleatorio = preferencias.ajustes.first().colaAleatoria)
+        return Respaldo(
             version = VERSION_FORMATO,
             creado = System.currentTimeMillis(),
             // Solo el catálogo: lo de cada perfil va en su historial.
@@ -121,33 +180,59 @@ class RespaldoRepository @Inject constructor(
             cola = cola,
             perfiles = foto.perfiles
         )
-        var escrito = respaldo
-        // Se decide dentro de `escribir`, antes de que abra el destino: si no cabe,
-        // la copia anterior queda como estaba y no se deja un archivo nuevo vacío.
-        EscrituraRespaldo.escribir(contexto, destino) { salida ->
-            escrito = loQueCabe(respaldo, foto)
-            serializar(escrito, salida)
-        }
-        Resumen(escrito.canciones.size, escrito.playlists.size, ajustes = true, cola = escrito.cola != null)
     }
 
-    // El backup tal cual si cabe en lo que admite importar; si no, sin las canciones
-    // sin uso y con la cola recortada; si ni así, no se exporta.
-    private fun loQueCabe(completo: Respaldo, foto: Instantanea): Respaldo {
-        if (cabe(completo)) return completo
-        val conEstado = completo.perfiles.flatMap { it.historial }.filter { it.tieneEstado() }.map { it.id }.toHashSet()
-        val enPlaylists = completo.playlists.flatMap { it.canciones }.toHashSet()
-        val quedan = RecorteRespaldo.conUso(foto.canciones, conEstado, enPlaylists).map { it.id }.toHashSet()
-        val recortado = completo.copy(
-            canciones = completo.canciones.filter { it.id in quedan },
-            perfiles = completo.perfiles.map { p -> p.copy(historial = p.historial.filter { it.id in quedan }) },
-            cola = completo.cola?.let { c ->
-                val (items, indice) = RecorteRespaldo.alrededorDe(c.items, c.indice, MAX_POR_LISTA)
-                c.copy(items = items, indice = indice)
-            }
-        )
-        return if (cabe(recortado)) recortado else throw RespaldoNoCabe()
+    // Varias copias válidas con todo dentro; no se deja ninguna canción fuera. Solo
+    // la cola, si pasa del tope de una lista, se recorta alrededor de la actual.
+    private fun partir(completo: Respaldo): List<Respaldo> {
+        val todo = completo.copy(cola = completo.cola?.let { c ->
+            val (items, indice) = RecorteRespaldo.alrededorDe(c.items, c.indice, MAX_POR_LISTA)
+            c.copy(items = items, indice = indice)
+        })
+        if (cabe(todo)) return listOf(todo)
+        if (todo.playlists.any { it.canciones.size > MAX_POR_LISTA }) throw RespaldoNoCabe()
+
+        // Peso aproximado de cada canción: su ficha, su historial en cada perfil y sus descargas.
+        val pesos = HashMap<String, Long>()
+        todo.canciones.forEach { pesos[it.id] = peso(CancionRespaldo.serializer(), it) }
+        todo.perfiles.forEach { p ->
+            p.historial.forEach { h -> pesos[h.id] = (pesos[h.id] ?: 0L) + peso(HistorialRespaldo.serializer(), h) }
+            p.descargas?.forEach { id -> pesos[id] = (pesos[id] ?: 0L) + id.length + 3 }
+        }
+        val listas = todo.playlists.map { PartirRespaldo.Lista(it.id, it.canciones, peso(PlaylistRespaldo.serializer(), it)) }
+        val ids = todo.canciones.map { it.id }
+        val cabecera = peso(Respaldo.serializer(), todo.copy(canciones = emptyList(), playlists = emptyList(),
+            perfiles = todo.perfiles.map { it.copy(historial = emptyList(), descargas = emptyList()) }))
+        // El peso es aproximado: se deja margen y, si alguna parte aún no cabe, se aprieta.
+        for (presupuesto in listOf(MAX_TEXTO * 9 / 10, MAX_TEXTO / 2, MAX_ARCHIVO * 9 / 10)) {
+            val partes = armarPartes(todo, PartirRespaldo.repartir(
+                listas, ids, { pesos[it] ?: 0L }, cabecera, presupuesto, MAX_CANCIONES, MAX_PLAYLISTS))
+            if (partes.all { cabe(it) }) return partes
+        }
+        throw RespaldoNoCabe()
     }
+
+    // Todos los perfiles van en todas las partes, con lo de las canciones de esa
+    // parte. `descargas` nunca queda en null: importar las deduciría y las repartiría mal.
+    private fun armarPartes(todo: Respaldo, repartidas: List<PartirRespaldo.Parte>): List<Respaldo> =
+        repartidas.mapIndexed { i, parte ->
+            val listas = parte.listas.toHashSet()
+            todo.copy(
+                canciones = todo.canciones.filter { it.id in parte.canciones },
+                playlists = todo.playlists.filter { it.id in listas },
+                ajustes = todo.ajustes.takeIf { i == 0 },
+                cola = todo.cola.takeIf { i == 0 },
+                perfiles = todo.perfiles.map { p ->
+                    p.copy(historial = p.historial.filter { it.id in parte.canciones },
+                        descargas = p.descargas.orEmpty().filter { it in parte.canciones })
+                },
+                parte = (i + 1).takeIf { repartidas.size > 1 },
+                partes = repartidas.size.takeIf { it > 1 }
+            )
+        }
+
+    private fun <T> peso(serializador: KSerializer<T>, valor: T): Long =
+        json.encodeToString(serializador, valor).encodeToByteArray().size + 1L
 
     // Los tamaños se miden escribiendo a un contador: armar el texto entero en memoria
     // agotaba la de un Galaxy J7 antes de poder avisar. Comprimir solo para medir
@@ -177,9 +262,7 @@ class RespaldoRepository @Inject constructor(
             r.playlists.all { it.canciones.size <= MAX_POR_LISTA } &&
             (r.cola?.items?.size ?: 0) <= MAX_POR_LISTA &&
             r.perfiles.size <= MAX_PERFILES_ARCHIVO &&
-            r.perfiles.all { it.historial.size <= MAX_CANCIONES }
-
-    private fun HistorialRespaldo.tieneEstado() = isLiked || playCount > 0 || lastPlayed > 0 || noRecomendar
+            r.perfiles.all { it.historial.size <= MAX_CANCIONES && (it.descargas?.size ?: 0) <= MAX_CANCIONES }
 
     suspend fun importar(origen: Uri): Resumen = withContext(Dispatchers.IO) {
         val respaldo = leer(origen)
@@ -205,6 +288,8 @@ class RespaldoRepository @Inject constructor(
         val songDao = db.songDao()
         val playlistDao = db.playlistDao()
         val perfilDao = db.perfilDao()
+        // Los perfiles del archivo que han entrado.
+        val destinos = HashSet<String>()
         db.withTransaction {
             // Catálogo: solo se añaden las que faltan; las que ya están no se tocan.
             val existentes = songDao.todosLosIds().toHashSet()
@@ -221,7 +306,6 @@ class RespaldoRepository @Inject constructor(
             // se mete en otro ni cambia el activo.
             val locales = perfilDao.lista().associateBy { it.id }.toMutableMap()
             val activo = perfilDao.activoId() ?: PERFIL_PRINCIPAL
-            val destinos = HashSet<String>()
             for (p in perfilesArchivo) {
                 if (p.id !in locales) {
                     if (locales.size >= MAX_PERFILES) { perfilesOmitidos++; continue }
@@ -257,16 +341,45 @@ class RespaldoRepository @Inject constructor(
                 }
             )
             playlistsImportadas = aceptadas.size
+
+            // Descargas de cada perfil. Un backup de antes de la 1.4.4 no las trae:
+            // misma regla que al actualizar (quien la usa; si nadie, el principal).
+            val descargadas = cancionesValidas.filter { it.isDownloaded && it.id in idsValidos }
+                .map { it.id }.toHashSet()
+            val descargaDao = db.descargaPerfilDao()
+            for (p in perfilesArchivo.filter { it.id in destinos }) {
+                val suyas = p.descargas ?: (
+                    p.historial.filter { it.isLiked || it.playCount > 0 || it.lastPlayed > 0 }.map { it.id } +
+                        aceptadas.filter {
+                            (if (respaldo.version >= 3) it.perfilId ?: PERFIL_PRINCIPAL else PERFIL_PRINCIPAL) == p.id
+                        }.flatMap { it.canciones })
+                suyas.toHashSet().filter { it in descargadas }.forEach { descargaDao.anotar(p.id, it) }
+            }
+            descargadas.forEach { descargaDao.darAPrincipalSiNadie(it) }
         }
 
-        val ajustes = respaldo.ajustes?.let { preferencias.restaurar(it.aplicarSobre(preferencias.ajustes.first())); true } ?: false
-        val cola = respaldo.cola?.let { restaurarCola(it) } ?: false
+        val ajustes = respaldo.ajustes?.let {
+            val actuales = preferencias.ajustes.first()
+            var nuevos = it.aplicarSobre(actuales)
+            // Aleatorio es del perfil de la cola: si no es el activo, el suyo no cambia.
+            val duenoCola = respaldo.cola?.perfil
+            if (duenoCola != null && duenoCola != db.perfilDao().activoId()) {
+                nuevos = nuevos.copy(colaAleatoria = actuales.colaAleatoria)
+            }
+            preferencias.restaurar(nuevos); true
+        } ?: false
+        // La cola vuelve a su perfil. Sin el dato (backups de antes), al activo; si su
+        // perfil no entró, no se mete en otro. `destinos` ya está validado.
+        val cola = respaldo.cola?.takeIf { it.perfil == null || it.perfil in destinos }
+            ?.let { restaurarCola(it) }
         Resumen(
             canciones = cancionesValidas.size, playlists = playlistsImportadas,
-            ajustes = ajustes, cola = cola,
+            ajustes = ajustes, cola = cola == true, colaEnSuPerfil = cola == false,
             descartados = descartados,
             porDescargar = porDescargar,
-            perfilesOmitidos = perfilesOmitidos
+            perfilesOmitidos = perfilesOmitidos,
+            parte = respaldo.parte?.takeIf { it in 1..(respaldo.partes ?: 0) } ?: 0,
+            partes = respaldo.partes?.takeIf { it in 2..MAX_PARTES_AVISO } ?: 0
         )
     }
 
@@ -357,15 +470,22 @@ class RespaldoRepository @Inject constructor(
             val o = arr.getJSONObject(i)
             ItemColaRespaldo(o.getString("id"), o.optString("titulo"), o.optString("artista"), o.optString("portada"))
         }
-        ColaRespaldo(items, prefs.getInt("indice", 0), prefs.getLong("posicion", 0L))
+        val ids = items.mapTo(HashSet()) { it.id }
+        ColaRespaldo(items, prefs.getInt("indice", 0), prefs.getLong("posicion", 0L),
+            orden = ColasPorPerfil.ordenDe(prefs).orEmpty().filter { it in ids })
     }.getOrNull()?.takeIf { it.items.isNotEmpty() }
 
-    /** Solo si no hay cola en este teléfono: la que esté sonando o recordada se respeta. */
-    private fun restaurarCola(cola: ColaRespaldo): Boolean {
-        val prefs = contexto.getSharedPreferences(MusicService.PREFS_COLA, Context.MODE_PRIVATE)
-        if (prefs.getString("items", null) != null) return false
+    /**
+     * Solo si su perfil no tiene cola: la que esté sonando o recordada se respeta.
+     * Devuelve true si quedó a la vista (en el perfil activo), false si en la de otro
+     * perfil y null si no se restauró.
+     */
+    private suspend fun restaurarCola(cola: ColaRespaldo): Boolean? {
+        val activa = contexto.getSharedPreferences(MusicService.PREFS_COLA, Context.MODE_PRIVATE)
+        val prefs = ColasPorPerfil.preferenciasDe(contexto, cola.perfil, db.perfilDao().activoId() ?: PERFIL_PRINCIPAL)
+        if (prefs.getString("items", null) != null) return null
         val items = cola.items.filter { idCancionValido(it.id) }
-        if (items.isEmpty()) return false
+        if (items.isEmpty()) return null
         val arr = JSONArray()
         items.forEach {
             arr.put(JSONObject()
@@ -376,12 +496,15 @@ class RespaldoRepository @Inject constructor(
                 .put("portada", portadaSegura(it.portada)))
         }
         val actual = cola.items.getOrNull(cola.indice)?.id
-        prefs.edit()
-            .putString("items", arr.toString())
+        val ids = items.mapTo(HashSet()) { it.id }
+        val edicion = ColasPorPerfil.ponerOrden(prefs.edit(), cola.orden.filter { it in ids })
+        // La activa toma el aleatorio de los ajustes; la que espera, el suyo.
+        if (prefs !== activa) edicion.putBoolean(ColasPorPerfil.ALEATORIO, cola.aleatorio)
+        edicion.putString("items", arr.toString())
             .putInt("indice", items.indexOfFirst { it.id == actual }.coerceAtLeast(0))
             .putLong("posicion", cola.posicionMs.coerceAtLeast(0L))
             .apply()
-        return true
+        return prefs === activa
     }
 
     // ── Validación ───────────────────────────────────────────────────────────
@@ -411,6 +534,7 @@ class RespaldoRepository @Inject constructor(
         const val MAX_PLAYLISTS = 2_000
         const val MAX_POR_LISTA = 10_000
         const val MAX_TEXTO_CORTO = 500
+        const val MAX_PARTES_AVISO = 999
         // Ids que genera la app (UUID) o importa de YT Music; "auto:*" queda fuera.
         val ID_PLAYLIST = Regex("^[\\w-]{1,64}$")
         val ID_ARTISTA = Regex("^[\\w-]{1,64}$")
@@ -458,7 +582,10 @@ private data class Respaldo(
     val ajustes: AjustesRespaldo? = null,
     val cola: ColaRespaldo? = null,
     // Formato 3.
-    val perfiles: List<PerfilRespaldo> = emptyList()
+    val perfiles: List<PerfilRespaldo> = emptyList(),
+    // Desde la 1.4.4, solo en una copia en partes.
+    val parte: Int? = null,
+    val partes: Int? = null
 )
 
 @Serializable
@@ -475,7 +602,9 @@ private data class PerfilRespaldo(
     val id: String,
     val nombre: String,
     val creado: Long = 0,
-    val historial: List<HistorialRespaldo> = emptyList()
+    val historial: List<HistorialRespaldo> = emptyList(),
+    // Desde la 1.4.4: ids de sus descargas. null en backups anteriores.
+    val descargas: List<String>? = null
 )
 
 /** Lo de una canción en un perfil. */
@@ -509,7 +638,14 @@ private data class CancionRespaldo(
 )
 
 @Serializable
-private data class ColaRespaldo(val items: List<ItemColaRespaldo>, val indice: Int = 0, val posicionMs: Long = 0)
+private data class ColaRespaldo(
+    val items: List<ItemColaRespaldo>, val indice: Int = 0, val posicionMs: Long = 0,
+    // Desde la 1.4.4 (las anteriores los ignoran): de qué perfil es, si tenía
+    // Aleatorio puesto y, si está barajada, su orden de antes.
+    val perfil: String? = null,
+    val orden: List<String> = emptyList(),
+    val aleatorio: Boolean = false
+)
 
 @Serializable
 private data class ItemColaRespaldo(val id: String, val titulo: String = "", val artista: String = "", val portada: String = "")

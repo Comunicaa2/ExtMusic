@@ -22,6 +22,8 @@ import com.auramusic.app.domain.model.OrigenCancion
 import com.auramusic.app.service.TrozosDataSource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -43,7 +45,8 @@ class DescargaWorker @AssistedInject constructor(
     private val innertube: InnertubeClient,
     private val songDao: SongDao,
     private val repositorioPreferencias: RepositorioPreferencias,
-    private val fallos: RegistroFallosDescarga
+    private val fallos: RegistroFallosDescarga,
+    private val descargasPerfil: com.auramusic.app.data.db.DescargaPerfilDao
 ) : CoroutineWorker(appContext, params) {
 
     /** Anota el fallo (menú ⋮ y aviso) y termina. Sin direcciones en el registro. */
@@ -73,6 +76,7 @@ class DescargaWorker @AssistedInject constructor(
 
         // 2) Destino: caché interna privada filesDir/downloads (no visible al usuario).
         val dir = carpetaDescargas(applicationContext)
+        borrarParcialesViejos(dir)
         val archivoAudio = File(dir, "$videoId.${formato.extension}")
 
         // Mejora Y: notificación de progreso del sistema.
@@ -97,35 +101,37 @@ class DescargaWorker @AssistedInject constructor(
         val archivoParcial = File(dir, "${archivoAudio.name}.part")
         try {
             val okhttp = OkHttpClient()
-            var total = -1L   // tamaño del archivo, sacado del primer Content-Range
+            val contexto = currentCoroutineContext()
+            // Tamaño del archivo: el que anuncia YouTube (clen, medido igual al del
+            // servidor en las tres calidades); si no viene, el del primer trozo.
+            var total = audioInfo.archivo?.clen?.takeIf { it > 0 } ?: -1L
+            if (total > TOPE_DESCARGA) throw RespuestaInvalida("Archivo de $total bytes, pasa del tope")
             var hechos = 0L
             var ultimoPct = -5
             var completoDeUnaVez = false   // el servidor ignoró el Range y mandó todo
             archivoParcial.outputStream().use { out ->
                 while (total < 0 || hechos < total) {
+                    contexto.ensureActive()
                     val hasta = hechos + TrozosDataSource.TAMANO_TROZO - 1
                     val pedido = Request.Builder().url(audioInfo.url)
                         .header("Range", "bytes=$hechos-$hasta").build()
                     val recibidos = okhttp.newCall(pedido).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                        // Auditoría 1.4.1, AUD-001: cada trozo debe empezar donde se
-                        // pidió. Un 200 (archivo entero) solo vale en el primero; más
-                        // adelante pegaría el archivo completo detrás de lo ya escrito.
-                        if (resp.code == 200) {
-                            if (hechos > 0) throw IOException("El servidor ignoró el Range a mitad de descarga")
-                            completoDeUnaVez = true
-                        } else {
-                            val inicio = resp.header("Content-Range")
-                                ?.substringAfter("bytes ", "")?.substringBefore('-')?.toLongOrNull()
-                            if (inicio != hechos) throw IOException("Trozo fuera de sitio: pedido $hechos, llegó $inicio")
-                        }
-                        if (total < 0) total = resp.header("Content-Range")
-                            ?.substringAfterLast('/')?.toLongOrNull()
-                            ?: (resp.body?.contentLength() ?: -1L).takeIf { resp.code == 200 } ?: -1L
+                        val cuerpo = resp.body ?: throw RespuestaInvalida("Respuesta sin cuerpo")
+                        // Antes de escribir: el trozo tiene que ser el pedido (ver LimitesDescarga).
+                        val tramo = revisarTramo(
+                            resp.code, resp.header("Content-Range"), cuerpo.contentLength(),
+                            hechos, hasta, total
+                        )
+                        total = tramo.total
+                        completoDeUnaVez = tramo.completo
                         // Al saber el tamaño, antes de escribir: si no cabe, no se intenta.
                         if (hechos == 0L && total > 0 && dir.usableSpace < total + MARGEN_ESPACIO) throw SinEspacio()
-                        var n = 0L
-                        resp.body?.byteStream()?.use { n = it.copyTo(out) }
+                        val n = cuerpo.byteStream().use {
+                            copiarConTope(it, out, tramo.maximo) { contexto.ensureActive() }
+                        }
+                        if (tramo.largo != null && n != tramo.largo)
+                            throw IOException("Trozo cortado: $n de ${tramo.largo} bytes")
                         n
                     }
                     hechos += recibidos
@@ -151,6 +157,7 @@ class DescargaWorker @AssistedInject constructor(
             // Con total conocido tiene que coincidir exacto: ni menos (cortada)
             // ni más (bytes pegados de otra respuesta).
             if (total > 0 && hechos != total) throw IOException("Tamaño $hechos, se esperaba $total")
+            if (hechos == 0L) throw IOException("Descarga vacía")
             if (!archivoParcial.renameTo(archivoAudio)) throw IOException("No se pudo guardar $archivoAudio")
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             // Cancelada (por el usuario o por WorkManager): no es un error ni se anota.
@@ -204,7 +211,11 @@ class DescargaWorker @AssistedInject constructor(
         )
         // El audio ya está entero en su sitio: se anota aunque llegue una cancelación (si no,
         // quedaba un archivo que ocupa espacio sin que la app lo diera por descargado).
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { songDao.upsert(cancion) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            songDao.upsert(cancion)
+            // Quien la pidió ya quedó anotado; sin nadie ("Volver a descargar"), del principal.
+            descargasPerfil.darAPrincipalSiNadie(videoId)
+        }
         fallos.quitar(videoId)
         return Result.success()
     }

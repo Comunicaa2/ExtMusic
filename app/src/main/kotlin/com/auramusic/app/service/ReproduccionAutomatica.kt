@@ -44,6 +44,13 @@ class ReproduccionAutomatica @Inject constructor(
     private val clavesReproducidas = HashSet<String>()
     private val historial = ArrayDeque<MediaItem>()   // esta sesión, en orden
 
+    /** Al cambiar de perfil: lo sonado con uno no sirve de semilla ni de filtro para otro. */
+    fun olvidarSesion() {
+        reproducidas.clear()
+        clavesReproducidas.clear()
+        historial.clear()
+    }
+
     /** Llamar cada vez que empieza una canción. */
     fun registrar(item: MediaItem) {
         reproducidas += item.mediaId

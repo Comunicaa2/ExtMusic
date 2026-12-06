@@ -3,6 +3,7 @@ package com.auramusic.app.ui.screens
 import com.auramusic.app.ui.components.conReintento
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -35,8 +36,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.auramusic.app.R
+import com.auramusic.app.ui.components.MenuCancion
 import com.auramusic.app.data.db.SongEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import com.auramusic.app.ui.navigation.Screen
 
 /**
@@ -71,20 +74,34 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
     val cancionesBd = cancionesCargadas.orEmpty()
     var nombreBd by remember { mutableStateOf("") }
     LaunchedEffect(playlistId) { if (!automatica) vm.nombrePlaylist(playlistId) { nombreBd = it } }
+    // Al cambiar de perfil, la playlist del anterior no se queda a la vista.
+    if (!automatica) LaunchedEffect(playlistId) {
+        vm.esDelPerfilActivo(playlistId).first { !it }
+        navController.popBackStack()
+    }
     val nombre = when (playlistId) {
         Screen.PlaylistDetail.ME_GUSTA  -> stringResource(R.string.biblioteca_me_gusta)
         Screen.PlaylistDetail.DESCARGAS -> stringResource(R.string.biblioteca_descargas)
         else -> nombreBd
     }
 
-    // Lista local editable para reordenar; se resincroniza con la BD solo cuando
-    // cambia el conjunto de canciones (no durante un arrastre).
+    // Lista local editable para reordenar; el orden se resincroniza con la BD solo
+    // cuando cambia el conjunto de canciones (no durante un arrastre). Los datos de
+    // cada una sí se refrescan: tras "Eliminar descarga" la fila quedaba vieja.
     val canciones = remember { mutableStateListOf<SongEntity>() }
     LaunchedEffect(cancionesBd) {
         if (automatica || canciones.map { it.id }.toSet() != cancionesBd.map { it.id }.toSet()) {
             canciones.clear(); canciones.addAll(cancionesBd)
+        } else {
+            val porId = cancionesBd.associateBy { it.id }
+            canciones.indices.forEach { i ->
+                porId[canciones[i].id]?.let { if (it != canciones[i]) canciones[i] = it }
+            }
         }
     }
+    // La confirmación vive aquí: la fila desaparece al quitar la canción.
+    var porQuitar by remember { mutableStateOf<SongEntity?>(null) }
+    val errorQuitar = stringResource(R.string.playlist_error_quitar)
 
     val density = LocalDensity.current
     val alturaFilaPx = with(density) { 64.dp.toPx() }
@@ -183,13 +200,17 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (!automatica) MenuCancion(
+                        song, playerViewModel, navController,
+                        alQuitarDePlaylist = { porQuitar = song }
+                    )
                     // Asa de arrastre: mantener pulsado y arrastrar para reordenar.
                     if (!automatica) Icon(
                         Icons.Default.DragHandle, stringResource(R.string.reordenar),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.pointerInput(song.id) {
                             detectDragGesturesAfterLongPress(
-                                onDragStart = { arrastrando = canciones.indexOf(song); desplazamiento = 0f },
+                                onDragStart = { arrastrando = canciones.indexOfFirst { it.id == song.id }; desplazamiento = 0f },
                                 onDragEnd = {
                                     vm.reordenar(playlistId, canciones.toList())
                                     arrastrando = -1; desplazamiento = 0f
@@ -215,6 +236,25 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
                 }
             }
         }
+    }
+
+    porQuitar?.let { song ->
+        AlertDialog(
+            onDismissRequest = { porQuitar = null },
+            title = { Text(stringResource(R.string.playlist_quitar_titulo)) },
+            text = { Text(stringResource(R.string.playlist_quitar_texto, song.title, nombre)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    porQuitar = null
+                    vm.quitarDePlaylist(playlistId, song.id) {
+                        Toast.makeText(ctx, errorQuitar, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(stringResource(R.string.playlist_quitar), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { porQuitar = null }) { Text(stringResource(R.string.accion_cancelar)) }
+            }
+        )
     }
 }
 

@@ -455,9 +455,9 @@ private fun MenuReproductor(
     val prog = sid?.let { descargas[it] }
     val descargando = prog?.status == DownloadStatus.DOWNLOADING ||
         prog?.status == DownloadStatus.PENDING
-    val delTelefono = song?.origen == OrigenCancion.LOCAL.name && !estaDescargada
+    val delTelefono = song?.origen == OrigenCancion.LOCAL.name && song?.isDownloaded != true && !estaDescargada
     val fallos by downloadVm.fallos.collectAsStateWithLifecycle()
-    val fallo = sid?.let { fallos[it] }?.takeIf { !descargando && !estaDescargada }
+    val fallo = sid?.let { fallos[it] }?.takeIf { !descargando && !estaDescargada && song?.isDownloaded != true }
     if (song != null && !delTelefono) DropdownMenuItem(
         text = {
             if (fallo != null) com.auramusic.app.ui.components.TextoReintentarDescarga(fallo)
@@ -564,7 +564,9 @@ private fun InfoCancion(vm: PlayerViewModel, navController: NavController, direc
                 })
         }
         }
-        CorazonMeGusta(cancion?.isLiked == true, cancion?.id, stringResource(R.string.player_me_gusta),
+        // El lector de pantalla no ve si el corazón está relleno: el nombre dice qué hará.
+        CorazonMeGusta(cancion?.isLiked == true, cancion?.id,
+            stringResource(if (cancion?.isLiked == true) R.string.player_quitar_me_gusta else R.string.player_me_gusta),
             MaterialTheme.colorScheme.onSurfaceVariant) { vm.toggleLike() }
     }
 }

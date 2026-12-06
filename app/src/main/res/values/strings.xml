@@ -149,9 +149,20 @@
     <string name="respaldo_error">No se pudo completar el backup</string>
     <string name="respaldo_grande">El backup es demasiado grande para importarlo</string>
     <string name="respaldo_no_cabe">No se exportó: tu biblioteca supera el tamaño máximo de un backup</string>
+    <string name="respaldo_ocupado">Ese archivo ya tiene contenido. Guarda la copia con un nombre nuevo.</string>
+    <string name="respaldo_partes_titulo">Tu biblioteca ocupa %1$d partes</string>
+    <string name="respaldo_partes_texto">No cabe en un solo backup. Elige una carpeta y se guardan %1$d archivos nuevos. Para recuperar todo, importa los %1$d.</string>
+    <string name="respaldo_elegir_carpeta">Elegir carpeta</string>
+    <string name="respaldo_partes_guardadas">Backup guardado en %1$d partes</string>
+    <plurals name="respaldo_partes_incompletas">
+        <item quantity="one">Backup incompleto: se guardó %1$d de %2$d partes</item>
+        <item quantity="other">Backup incompleto: se guardaron %1$d de %2$d partes</item>
+    </plurals>
+    <string name="respaldo_importada_parte">Importada la parte %1$d de %2$d. Importa las demás para completar tu biblioteca.</string>
     <string name="respaldo_importado_titulo">Backup importado</string>
     <string name="respaldo_importado_ajustes">Ajustes restaurados. Si usabas una carpeta de descargas o de música, vuelve a elegirla.</string>
     <string name="respaldo_importado_cola">Cola restaurada: ya está en el reproductor.</string>
+    <string name="respaldo_importado_cola_perfil">Cola restaurada en su perfil.</string>
     <plurals name="respaldo_descartados">
         <item quantity="one">%1$d elemento no válido se ignoró.</item>
         <item quantity="other">%1$d elementos no válidos se ignoraron.</item>
@@ -312,6 +323,7 @@
     <string name="player_cerrar">Cerrar reproductor</string>
     <string name="player_mas_opciones">Más opciones</string>
     <string name="player_me_gusta">Me gusta</string>
+    <string name="player_quitar_me_gusta">Quitar de Me gusta</string>
     <string name="player_aleatorio_si">Aleatorio activado</string>
     <string name="player_aleatorio_no">Aleatorio desactivado</string>
     <string name="player_anterior">Anterior</string>
@@ -326,8 +338,14 @@
     <string name="player_artista">Artista</string>
     <string name="descargas_vacio">No hay descargas</string>
     <string name="playlist_crea_primero">Crea una playlist primero en Biblioteca</string>
-    <string name="playlist_reproducir_orden">Reproducir en orden</string>
-    <string name="playlist_reproducir_aleatorio">Reproducir aleatoriamente</string>
+    <!-- Cortos a propósito: en 360 dp los dos se leían «Reproducir». -->
+    <string name="playlist_reproducir_orden">Reproducir</string>
+    <string name="playlist_reproducir_aleatorio">Aleatorio</string>
+    <string name="menu_quitar_playlist">Quitar de esta playlist</string>
+    <string name="playlist_quitar_titulo">Quitar de la playlist</string>
+    <string name="playlist_quitar_texto">«%1$s» dejará de estar en «%2$s». La canción no se borra.</string>
+    <string name="playlist_quitar">Quitar</string>
+    <string name="playlist_error_quitar">No se pudo quitar de la playlist</string>
     <string name="playlist_vacia">Esta playlist está vacía</string>
     <string name="accion_compartir">Compartir</string>
     <string name="reordenar">Reordenar</string>
@@ -372,7 +390,7 @@
     <string name="error_sin_audio">No se pudo obtener el audio.\nPrueba con otra canción.</string>
     <!-- Perfiles de gusto -->
     <string name="perfiles_titulo">Perfiles de gusto</string>
-    <string name="perfiles_desc">Cada perfil tiene su propio historial, recomendaciones, Me gusta y playlists. Las descargas son de todos.</string>
+    <string name="perfiles_desc">Cada perfil tiene su propio historial, recomendaciones, Me gusta, playlists, descargas y cola.</string>
     <string name="perfil_activo">En uso</string>
     <string name="perfil_nuevo">Nuevo perfil</string>
     <string name="perfil_nuevo_explica">Empieza vacío: lo que escuches con él no cambia lo que te sale en los demás.</string>
@@ -380,7 +398,7 @@
     <string name="perfil_nombre">Nombre</string>
     <string name="perfil_renombrar">Cambiar nombre</string>
     <string name="perfil_borrar">Borrar perfil</string>
-    <string name="perfil_borrar_confirmar">Se borrarán el historial, los Me gusta y las playlists de «%1$s». Las descargas no se tocan.</string>
+    <string name="perfil_borrar_confirmar">Se borrarán el historial, los Me gusta, las playlists y la cola de «%1$s», y las descargas que solo tenga ese perfil.</string>
     <string name="perfil_limite">Máximo %1$d perfiles</string>
     <!-- No recomendar -->
     <string name="menu_no_recomendar">No recomendar</string>

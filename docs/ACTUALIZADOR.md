@@ -60,8 +60,14 @@ Se usó una release temporal **depurable** ("1.4.0", versionCode 8) firmada con 
 - Las apps instaladas no instalarán una APK falsa (no lleva nuestra firma), pero sí podrían ver un aviso falso. Avisar en el README.
 
 **La clave de firma (robada):**
-- Android no tiene revocación. Hay que rotar la clave con *APK Signature Scheme v3.1* (`apksigner rotate` con la clave vieja y la nueva; luego firmar con el *lineage*). Android 9+ acepta la clave nueva porque la vieja la avala.
-- En esa misma versión, `HUELLA_GITHUB` tiene que aceptar también la huella nueva (convertirla en un conjunto) y la comprobación de firma tiene que aceptar el *lineage*.
-- En Android 8.x (API 26–27) la rotación no se reconoce: esos usuarios tendrán que exportar el backup (`.extmusic`), desinstalar e instalar de nuevo.
+- Android no tiene revocación. Se puede **rotar** la clave: `apksigner rotate` (clave vieja → nueva) crea el *lineage*, y desde entonces cada release se firma con las dos claves y ese *lineage* (`apksigner sign … --next-signer … --lineage …`). La clave vieja sigue haciendo falta.
+- **Antes hace falta una versión puente**, firmada todavía solo con la clave vieja, que acepte la huella nueva (`HUELLA_GITHUB` pasa a ser un conjunto) y una APK cuyo *lineage* incluya la firma instalada. Sin ella, donde ya valga la clave nueva el actualizador rechaza la APK rotada (`InstaladorApk.verificar` exige la misma firma) y habría que instalarla a mano.
+- **Desde qué Android vale la clave nueva:**
+  - Por defecto, desde **Android 13** (bloque de firma v3.1). Android 9 a 12 siguen viendo la firma vieja.
+  - Con `--rotation-min-sdk-version 28`, desde **Android 9**.
+  - **Android 8.x (API 26–27)** no reconoce la rotación: siguen actualizando con la firma vieja, que las releases deben conservar (`minSdk` es 26).
+- Donde se siga aceptando la clave vieja, quien la haya robado puede seguir haciendo APKs que Android acepte. Para salir de ella en esos teléfonos hay que exportar el backup (`.extmusic`), desinstalar e instalar una app firmada solo con la clave nueva.
+- Nada de esto se ha probado aquí: antes de usarlo, ensayarlo con claves de prueba en Android 8, 12 y 13 o superior.
+- Fuentes: <https://source.android.com/docs/security/features/apksigning/v3-1> y `apksigner sign --help`.
 
 **La clave de firma (perdida):** sin ella no se puede publicar ninguna actualización que Android acepte. Cada usuario tendría que exportar su backup, desinstalar e instalar una app firmada con una clave nueva. Por eso la clave y sus contraseñas tienen que tener **copias cifradas en dos sitios distintos**, comprobadas de vez en cuando. Nunca en el repositorio, en `local.properties` versionado ni en el código.

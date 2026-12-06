@@ -1,6 +1,5 @@
 package com.auramusic.app.ui.components
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import com.auramusic.app.ui.theme.encogerConGesto
@@ -52,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import com.auramusic.app.ui.theme.ColorPortada
 import com.auramusic.app.ui.theme.LocalMovimientoReducido
 import com.auramusic.app.ui.theme.Movimiento
 import androidx.compose.ui.layout.ContentScale
@@ -63,11 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.palette.graphics.Palette
 import coil.compose.AsyncImage
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.auramusic.app.R
 import com.auramusic.app.data.api.LyricsResult
 import kotlinx.coroutines.delay
@@ -122,20 +118,17 @@ private fun lineasDe(letra: LyricsResult): List<LineaVisor> {
 private fun indiceActivo(lineas: List<LineaVisor>, posMs: Long): Int =
     lineas.indexOfLast { it.timeMs <= posMs }
 
-/** Color dominante oscuro de la portada (para el fondo), o null mientras carga. */
+/**
+ * Color de la portada para el fondo, o null mientras carga. 1.4.4: es el mismo cálculo y la
+ * misma caché que el tinte del reproductor ([ColorPortada]), así una canción tiene un solo color.
+ */
 @Composable
 private fun rememberColorPortada(url: String?): Color? {
     val contexto = LocalContext.current
-    var color by remember(url) { mutableStateOf<Color?>(null) }
+    var color by remember(url) { mutableStateOf(ColorPortada.recordado(url)) }
     LaunchedEffect(url) {
         if (url.isNullOrBlank()) return@LaunchedEffect
-        val res = contexto.imageLoader.execute(
-            ImageRequest.Builder(contexto).data(url).size(128).allowHardware(false).build()
-        )
-        val bmp = ((res as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
-        val p = Palette.from(bmp).generate()
-        val rgb = p.getDarkVibrantColor(p.getDarkMutedColor(p.getDominantColor(0xFF1E2A38.toInt())))
-        color = Color(rgb)
+        color = ColorPortada.deLaUrl(contexto, url) ?: return@LaunchedEffect
     }
     return color
 }
@@ -327,7 +320,7 @@ fun VisorLetrasCompleto(
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                ListaLetras(lineas, activo, letra.isSynced, tamanoSp, onSeek)
+                ListaLetras(lineas, activo, letra.isSynced, tamanoSp, posMs, { giro }, onSeek)
             }
 
             // Controles.
@@ -348,6 +341,8 @@ private fun ListaLetras(
     activo: Int,
     sincronizada: Boolean,
     tamanoSp: Int,
+    posMs: () -> Long,
+    latido: () -> Float,
     onSeek: (Long) -> Unit
 ) {
     // Abre ya en la línea que suena (si no, bajaba animado desde el principio).
@@ -396,20 +391,34 @@ private fun ListaLetras(
                 // Se lee en graphicsLayer: solo se redibuja, no se recompone.
                 val escala by animateFloatAsState(if (esActiva || !sincronizada) 1f else 0.94f,
                     Movimiento.estandar(380), label = "escalaLinea")
-                Text(
+                val modificadorLinea = Modifier.fillMaxWidth()
+                    .graphicsLayer { scaleX = escala; scaleY = escala; transformOrigin = TransformOrigin(0f, 0.5f) }
+                    .clickable(
+                        enabled = sincronizada,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { manual = false; onSeek(l.timeMs) }
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+                // 1.4.4: la línea que suena se rellena letra por letra (LetraPorLetra.kt). Sin
+                // sincronizar, en «♫» o con las animaciones del sistema apagadas, como siempre.
+                if (esActiva && !l.interludio && !LocalMovimientoReducido.current) {
+                    TextoLetraPorLetra(
+                        texto = l.texto,
+                        inicioMs = l.timeMs,
+                        finMs = lineas.getOrNull(i + 1)?.timeMs,
+                        posMs = posMs,
+                        latido = latido,
+                        fontSize = (tamanoSp * 1.55f).sp,
+                        lineHeight = (tamanoSp * 1.55f * 1.25f).sp,
+                        modifier = modificadorLinea
+                    )
+                } else Text(
                     text = if (l.interludio) "♫" else l.texto,
                     color = color,
                     fontSize = (tamanoSp * 1.55f).sp,
                     lineHeight = (tamanoSp * 1.55f * 1.25f).sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                        .graphicsLayer { scaleX = escala; scaleY = escala; transformOrigin = TransformOrigin(0f, 0.5f) }
-                        .clickable(
-                            enabled = sincronizada,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { manual = false; onSeek(l.timeMs) }
-                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                    modifier = modificadorLinea
                 )
             }
         }

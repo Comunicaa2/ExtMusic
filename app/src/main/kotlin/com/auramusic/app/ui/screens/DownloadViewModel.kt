@@ -11,8 +11,9 @@ import androidx.work.workDataOf
 import com.auramusic.app.data.api.SearchItem
 import com.auramusic.app.data.db.SongDao
 import com.auramusic.app.data.repository.RepositorioPreferencias
-import com.auramusic.app.domain.model.OrigenCancion
 import com.auramusic.app.work.DescargaWorker
+import com.auramusic.app.work.anotarDescarga
+import com.auramusic.app.work.quitarDescarga
 import com.auramusic.app.work.restriccionesDescarga
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,7 +34,8 @@ class DownloadViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val songDao: SongDao,
     private val repositorioPreferencias: RepositorioPreferencias,
-    private val registroFallos: com.auramusic.app.work.RegistroFallosDescarga
+    private val registroFallos: com.auramusic.app.work.RegistroFallosDescarga,
+    private val descargasPerfil: com.auramusic.app.data.db.DescargaPerfilDao
 ) : ViewModel() {
 
     /** Canciones cuya última descarga falló: su ⋮ ofrece "Reintentar descarga". */
@@ -42,14 +44,20 @@ class DownloadViewModel @Inject constructor(
     private val _downloads = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadProgress>> = _downloads
 
-    val downloadedSongs = songDao.getDownloaded()
+    /** Las del perfil activo. */
+    val downloadedSongs = descargasPerfil.delActivo()
 
     private val workManager = WorkManager.getInstance(context)
 
     // Bug 4: la descarga real corre en un DescargaWorker (WorkManager). Sobrevive al
     // cierre de la app y respeta calidad/formato/carpeta de Ajustes; al terminar la
     // canción queda con origen = LOCAL.
-    fun downloadSong(item: SearchItem) {
+    fun downloadSong(item: SearchItem) = pedir(item, delPerfilActivo = true)
+
+    /** Tras importar un backup: baja el archivo sin sumar el perfil activo a sus dueños. */
+    fun volverADescargar(item: SearchItem) = pedir(item, delPerfilActivo = false)
+
+    private fun pedir(item: SearchItem, delPerfilActivo: Boolean) {
         val datos = workDataOf(
             DescargaWorker.KEY_VIDEO_ID to item.videoId,
             DescargaWorker.KEY_TITLE to item.title,
@@ -60,6 +68,9 @@ class DownloadViewModel @Inject constructor(
         // Se vuelve a pedir: deja de contar como fallida (si vuelve a fallar, se anota otra vez).
         registroFallos.quitar(item.videoId)
         viewModelScope.launch {
+            // Si otro perfil ya la bajó, solo se anota como de este.
+            if (delPerfilActivo &&
+                !anotarDescarga(context, songDao, descargasPerfil, item.videoId)) return@launch
             // Ajuste "Descargar solo con WiFi": WorkManager deja la descarga en
             // espera hasta que haya una red sin límite de datos.
             val soloWifi = repositorioPreferencias.ajustes.first().descargarSoloWifi
@@ -91,25 +102,9 @@ class DownloadViewModel @Inject constructor(
         }
     }
 
+    /** Quita la descarga del perfil activo; el archivo se borra si nadie más la tiene. */
     fun deleteDownload(songId: String) {
-        viewModelScope.launch {
-            val cancion = songDao.getById(songId)
-            // La ruta se lee de la BD (la canción que tiene la pantalla puede ser de
-            // antes de descargarla, sin ruta) y solo se borra si está en la carpeta
-            // de descargas: una ruta de un respaldo nunca decide qué archivo se borra.
-            runCatching { DescargaWorker.archivoDescargado(context, cancion?.localPath)?.delete() }
-            // Borra también la letra .lrc descargada junto al audio (D1/D2).
-            runCatching { DescargaWorker.archivoLetra(context, songId).delete() }
-            // Restaura como YOUTUBE para que vuelva a poder transmitirse online.
-            cancion?.let {
-                songDao.upsert(
-                    it.copy(
-                        isDownloaded = false, localPath = null, downloadQuality = 0,
-                        origen = OrigenCancion.YOUTUBE.name, fuente = songId
-                    )
-                )
-            }
-        }
+        viewModelScope.launch { quitarDescarga(context, songDao, descargasPerfil, songId) }
     }
 
     private fun updateProgress(id: String, pct: Int, status: DownloadStatus) {

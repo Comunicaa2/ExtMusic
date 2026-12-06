@@ -37,6 +37,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,6 +72,10 @@ class MusicService : MediaSessionService() {
 
     // Para saber qué canciones están descargadas al limpiar la caché de audio.
     @javax.inject.Inject lateinit var songDao: com.auramusic.app.data.db.SongDao
+
+    // Para cambiar de cola al cambiar de perfil (ver cambiarColaDe).
+    @javax.inject.Inject lateinit var perfilDao: com.auramusic.app.data.db.PerfilDao
+    private var ampliacion: Job? = null   // la radio que se está pidiendo
 
     @Volatile private var permitirSegundoPlano = true
 
@@ -347,7 +353,7 @@ class MusicService : MediaSessionService() {
             // También al cambiar la cola (añadir, reordenar, "reproducir a continuación").
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 precargarSiguiente()
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) guardarCola()
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !cargandoColaGuardada) guardarCola()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 anclar()
@@ -361,13 +367,21 @@ class MusicService : MediaSessionService() {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) { anclar(player.currentPosition); guardarPosicion() }
             }
             override fun onPlayerError(error: PlaybackException) = recuperarDeError(error)
+            // Repetir se recuerda al cerrar la app; cada perfil, el suyo.
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                colaGuardada.edit().putInt(ColasPorPerfil.REPETIR, repeatMode).apply()
+            }
         })
 
         // Mantiene en caché el ajuste de reproducción en segundo plano (Fase 2)
         // para consultarlo sin bloquear en onTaskRemoved.
         normalizador.setSesion(player.audioSessionId)
+        player.repeatMode = colaGuardada.getInt(ColasPorPerfil.REPETIR, Player.REPEAT_MODE_OFF)
         restaurarCola()
         colaGuardada.registerOnSharedPreferenceChangeListener(colaImportada)
+        scope.launch {
+            perfilDao.activo().mapNotNull { it?.id }.distinctUntilChanged().collect { cambiarColaDe(it) }
+        }
         // Si el sistema mata la app (o se fuerza el cierre) no hay onDestroy:
         // la posición se guarda cada 10 s mientras suena.
         scope.launch {
@@ -382,6 +396,7 @@ class MusicService : MediaSessionService() {
                 autoplayActivo = it.reproduccionAutomatica
                 normalizador.setActivo(it.normalizarVolumen)
                 aplicarAhorroAudio(it.ahorroAudio)
+                colaGuardada.edit().putBoolean(ColasPorPerfil.ALEATORIO, it.colaAleatoria).apply()
             }
         }
     }
@@ -492,9 +507,40 @@ class MusicService : MediaSessionService() {
         if (clave == "items") restaurarCola()
     }
 
+    // Mientras se carga la cola recién leída no se vuelve a escribir: son los mismos
+    // datos (con 3.000 canciones, ~0,1 s del hilo principal en el J7).
+    private var cargandoColaGuardada = false
+
     private fun restaurarCola() {
-        if (player.mediaItemCount > 0) return
+        if (player.mediaItemCount > 0 || cambiandoDeCola) return
         val json = colaGuardada.getString("items", null) ?: return
+        ponerCola(leerColaGuardada(json, colaGuardada.getInt("indice", 0),
+            colaGuardada.getLong("posicion", 0L)) ?: return)
+    }
+
+    // Al cambiar de perfil: con colas enormes, leer y filtrar fuera del hilo principal
+    // (con 3.000 canciones, ~0,18 s en el J7). Mientras tanto el reproductor está vacío
+    // y la guardada sigue intacta: otro cambio de perfil cancela esta carga.
+    private var cargaCola: Job? = null
+    // Mientras se intercambian las colas, el aviso de "items" no carga nada.
+    private var cambiandoDeCola = false
+
+    private fun cargarColaAparte() {
+        val json = colaGuardada.getString("items", null) ?: return
+        val indice = colaGuardada.getInt("indice", 0)
+        val posicion = colaGuardada.getLong("posicion", 0L)
+        cargaCola = scope.launch {
+            val leida = withContext(Dispatchers.Default) { leerColaGuardada(json, indice, posicion) } ?: return@launch
+            // En medio pudo empezar otra lista: esa manda.
+            if (player.mediaItemCount > 0 || colaGuardada.getString("items", null) != json) return@launch
+            ponerCola(leida)
+            Log.d(TAG, "Cola del perfil cargada: ${player.mediaItemCount} canciones")
+        }
+    }
+
+    private class ColaLeida(val cola: AccesoSesion.Cola, val guardadas: Int)
+
+    private fun leerColaGuardada(json: String, indice: Int, posicionMs: Long): ColaLeida? {
         val items = runCatching {
             val arr = org.json.JSONArray(json)
             (0 until arr.length()).map { i ->
@@ -506,19 +552,59 @@ class MusicService : MediaSessionService() {
                 MediaItem.Builder().setMediaId(o.getString("id")).setUri(o.getString("uri"))
                     .setMediaMetadata(meta.build()).build()
             }.filter { it.localConfiguration != null }
-        }.getOrElse { Log.w(TAG, "Cola guardada ilegible: ${it.message.sinUrls()}"); return }
-        if (items.isEmpty()) return
-        val cola = AccesoSesion.filtrarCola(this, items, colaGuardada.getInt("indice", 0),
-            colaGuardada.getLong("posicion", 0L))
-        if (cola.items.size < items.size) {
-            Log.w(TAG, "Cola guardada: ${items.size - cola.items.size} elementos ajenos descartados")
+        }.getOrElse { Log.w(TAG, "Cola guardada ilegible: ${it.message.sinUrls()}"); return null }
+        if (items.isEmpty()) return null
+        return ColaLeida(AccesoSesion.filtrarCola(this, items, indice, posicionMs), items.size)
+    }
+
+    private fun ponerCola(leida: ColaLeida) {
+        val cola = leida.cola
+        if (cola.items.size < leida.guardadas) {
+            Log.w(TAG, "Cola guardada: ${leida.guardadas - cola.items.size} elementos ajenos descartados")
         }
         if (cola.items.isEmpty()) {
             colaGuardada.edit().remove("items").remove("indice").remove("posicion").apply()
             return
         }
+        cargandoColaGuardada = cola.items.size == leida.guardadas   // si se descartó algo, sí se guarda
         player.setMediaItems(cola.items, cola.indice, cola.posicionMs)
+        cargandoColaGuardada = false
         Log.d(TAG, "Cola restaurada: ${cola.items.size} canciones, en la ${cola.indice + 1}")
+    }
+
+    // ── Una cola por perfil ─────────────────────────────────────────────────
+    // Al cambiar de perfil se pausa, se guarda la cola que hay (con su posición) y
+    // se carga la del nuevo, en pausa y sin preparar, como al abrir la app. También
+    // corre al arrancar, por si la app murió entre el cambio de perfil y el de cola.
+    private fun cambiarColaDe(perfilId: String) {
+        val dueno = ColasPorPerfil.dueno(this)
+        if (dueno == perfilId) return
+        if (dueno == null) { ColasPorPerfil.marcar(this, perfilId); return }
+        // Lo que se estaba pidiendo para la cola anterior no debe caer en la nueva.
+        cargaCola?.cancel()
+        ampliacion?.cancel()
+        extendiendo = false   // la cancelada acaba más tarde: la nueva cola pide la suya ya
+        precargaJob?.cancel()
+        player.pause()
+        guardarPosicion()
+        player.stop()
+        // La radio no debe usar como semilla lo que sonó con el otro perfil.
+        reproduccionAutomatica.olvidarSesion()
+        pistaEnOffload = false
+        saltosSeguidos = 0
+        player.clearMediaItems()
+        cambiandoDeCola = true
+        ColasPorPerfil.cambiar(this, dueno, perfilId)
+        cambiandoDeCola = false
+        aplicarBotonesDelPerfil()
+        cargarColaAparte()
+    }
+
+    // Aleatorio y repetir del perfil que entra (si nunca los tocó, apagados).
+    private fun aplicarBotonesDelPerfil() {
+        player.repeatMode = colaGuardada.getInt(ColasPorPerfil.REPETIR, Player.REPEAT_MODE_OFF)
+        val barajar = colaGuardada.getBoolean(ColasPorPerfil.ALEATORIO, false)
+        scope.launch { repositorioPreferencias.guardarColaAleatoria(barajar) }
     }
 
     // Con "Ahorro de batería" se pide AAC: el chip de audio de muchos teléfonos no
@@ -654,10 +740,11 @@ class MusicService : MediaSessionService() {
         if (extendiendo || !autoplayActivo || player.repeatMode == Player.REPEAT_MODE_ALL) return
         val actual = player.currentMediaItem ?: return
         extendiendo = true
-        scope.launch {
+        ampliacion = scope.launch {
             try {
                 val cola = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
                 val nuevos = reproduccionAutomatica.siguientes(actual, cola)
+                ensureActive()   // cancelada (cambio de perfil): no se añade nada
                 if (nuevos.isEmpty()) return@launch
                 val primero = player.mediaItemCount
                 player.addMediaItems(nuevos)
@@ -669,7 +756,8 @@ class MusicService : MediaSessionService() {
             } catch (e: Exception) {
                 Log.w(TAG, "Reproducción automática: ${e.message.sinUrls()}")
             } finally {
-                extendiendo = false
+                // Cancelada no la toca: puede haber ya otra en marcha.
+                if (isActive) extendiendo = false
             }
         }
     }
@@ -696,6 +784,39 @@ class MusicService : MediaSessionService() {
 
     // Si el segundo plano está desactivado, al cerrar la app se detiene aunque
     // estuviera sonando. Con él activado (por defecto), sigue reproduciendo.
+    // Android ≤ 11 manda el botón multimedia directo al servicio (no pasa por
+    // ReceptorBotonesMultimedia). Si no hay cola no hay qué reproducir, pero Android
+    // cierra la app tanto si no pasa a primer plano como si se para sin haberlo hecho.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && player.mediaItemCount == 0) {
+            pasarAPrimerPlanoYParar()
+            return START_NOT_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun pasarAPrimerPlanoYParar() {
+        Log.i(TAG, "Botón multimedia sin cola: no hay nada que reproducir")
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CANAL_TEMPORIZADOR, getString(com.auramusic.app.R.string.menu_temporizador),
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+            startForeground(
+                7302,
+                NotificationCompat.Builder(this, CANAL_TEMPORIZADOR)
+                    .setSmallIcon(com.auramusic.app.R.mipmap.ic_launcher)
+                    .setContentTitle(getString(com.auramusic.app.R.string.app_name))
+                    .build()
+            )
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }.onFailure { Log.w(TAG, "No se pudo pasar a primer plano: ${it.message.sinUrls()}") }
+        stopSelf()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!permitirSegundoPlano || !player.isPlaying) stopSelf()
     }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -43,9 +44,13 @@ import com.auramusic.app.ui.screens.toSearchItem
 /**
  * ⋮ de una canción (como en YT Music): reproducir a continuación, añadir a la cola,
  * descargar o quitar la descarga, añadir a una playlist e ir al artista.
+ * [alQuitarDePlaylist] solo lo pasa la pantalla de una playlist propia.
  */
 @Composable
-fun MenuCancion(cancion: SongEntity, playerViewModel: PlayerViewModel, navController: NavController) {
+fun MenuCancion(
+    cancion: SongEntity, playerViewModel: PlayerViewModel, navController: NavController,
+    alQuitarDePlaylist: (() -> Unit)? = null
+) {
     var abierto by remember { mutableStateOf(false) }
     var elegirPlaylist by remember { mutableStateOf(false) }
     val contexto = LocalContext.current
@@ -73,14 +78,17 @@ fun MenuCancion(cancion: SongEntity, playerViewModel: PlayerViewModel, navContro
                 })
             // Descargar como en el reproductor: las del teléfono no se descargan.
             val downloadVm: DownloadViewModel = hiltViewModel()
-            val descargadas by downloadVm.downloadedSongs.collectAsStateWithLifecycle(emptyList())
+            // "Descargada" = en este perfil (null mientras carga). Si el archivo es
+            // de otro, aquí se ofrece Descargar y no vuelve a bajar nada.
+            val descargadas by downloadVm.downloadedSongs.collectAsStateWithLifecycle(null)
             val descargas by downloadVm.downloads.collectAsStateWithLifecycle()
-            val descargada = cancion.isDownloaded || descargadas.any { it.id == cancion.id }
+            val descargada = descargadas?.any { it.id == cancion.id } ?: cancion.isDownloaded
             val prog = descargas[cancion.id]
             val descargando = prog?.status == DownloadStatus.DOWNLOADING || prog?.status == DownloadStatus.PENDING
-            val delTelefono = cancion.origen == OrigenCancion.LOCAL.name && !descargada
+            val delTelefono = cancion.origen == OrigenCancion.LOCAL.name && !cancion.isDownloaded && !descargada
             val fallos by downloadVm.fallos.collectAsStateWithLifecycle()
-            val fallo = fallos[cancion.id]?.takeIf { !descargando && !descargada }
+            // Con el archivo ya en el teléfono (de otro perfil) no hay nada que reintentar.
+            val fallo = fallos[cancion.id]?.takeIf { !descargando && !descargada && !cancion.isDownloaded }
             if (!delTelefono) DropdownMenuItem(
                 text = {
                     if (fallo != null) TextoReintentarDescarga(fallo)
@@ -108,6 +116,10 @@ fun MenuCancion(cancion: SongEntity, playerViewModel: PlayerViewModel, navContro
             DropdownMenuItem(text = { Text(stringResource(R.string.menu_anadir_playlist)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
                 onClick = { abierto = false; elegirPlaylist = true })
+            if (alQuitarDePlaylist != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_quitar_playlist), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Default.PlaylistRemove, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { abierto = false; alQuitarDePlaylist() })
             if (cancion.artist.isNotBlank()) DropdownMenuItem(
                 text = { Text(stringResource(R.string.menu_ir_artista)) },
                 leadingIcon = { Icon(Icons.Default.Person, null) },
