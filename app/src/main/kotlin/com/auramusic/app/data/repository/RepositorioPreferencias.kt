@@ -1,5 +1,6 @@
 package com.auramusic.app.data.repository
 
+import androidx.datastore.preferences.core.longPreferencesKey
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -48,6 +49,10 @@ class RepositorioPreferencias @Inject constructor(
         val TEMA             = stringPreferencesKey("tema")
         val DESENFOQUE_FONDO = booleanPreferencesKey("blur_player_bg")
         val LIQUID_GLASS     = booleanPreferencesKey("liquid_glass")
+        val CRISTAL_DESENFOQUE = intPreferencesKey("cristal_desenfoque")
+        val CRISTAL_LUPA     = intPreferencesKey("cristal_lupa")
+        val FONDO_DIFUMINADO = intPreferencesKey("fondo_difuminado")
+        val FONDO_VERSION    = longPreferencesKey("fondo_version")
         val LETRA_POR_LETRA  = booleanPreferencesKey("letra_por_letra")
         val FUENTE_LETRAS    = stringPreferencesKey("fuente_letras")
         // Reproducción
@@ -95,6 +100,10 @@ class RepositorioPreferencias @Inject constructor(
                 tema                     = leerTema(prefs[Claves.TEMA]),
                 blurPlayerBg             = prefs[Claves.DESENFOQUE_FONDO] ?: true,
                 liquidGlassEnabled       = prefs[Claves.LIQUID_GLASS] ?: true,
+                cristalDesenfoque        = (prefs[Claves.CRISTAL_DESENFOQUE] ?: 100).coerceIn(50, 200),
+                cristalLupa              = (prefs[Claves.CRISTAL_LUPA] ?: 100).coerceIn(0, 200),
+                fondoDifuminado          = (prefs[Claves.FONDO_DIFUMINADO] ?: 40).coerceIn(0, 100),
+                fondoVersion             = prefs[Claves.FONDO_VERSION] ?: 0L,
                 letraPorLetra            = prefs[Claves.LETRA_POR_LETRA] ?: false,
                 fuenteLetras             = leerFuenteLetras(prefs[Claves.FUENTE_LETRAS]),
                 // Reproducción
@@ -139,6 +148,14 @@ class RepositorioPreferencias @Inject constructor(
     suspend fun guardarTema(t: TemaApp)                 = editar { it[Claves.TEMA] = t.name }
     suspend fun guardarDesenfoqueFondo(activo: Boolean) = editar { it[Claves.DESENFOQUE_FONDO] = activo }
     suspend fun guardarLiquidGlass(activo: Boolean)     = editar { it[Claves.LIQUID_GLASS] = activo }
+    suspend fun guardarCristalDesenfoque(pct: Int)      = editar { it[Claves.CRISTAL_DESENFOQUE] = pct.coerceIn(50, 200) }
+    suspend fun guardarCristalLupa(pct: Int)            = editar { it[Claves.CRISTAL_LUPA] = pct.coerceIn(0, 200) }
+    suspend fun guardarFondoDifuminado(pct: Int)        = editar { it[Claves.FONDO_DIFUMINADO] = pct.coerceIn(0, 100) }
+    // Foto nueva: se activa el tema y se marca para volver a leerla.
+    suspend fun guardarFondoNuevo()                     = editar {
+        it[Claves.FONDO_VERSION] = System.currentTimeMillis()
+        it[Claves.TEMA] = TemaApp.PERSONALIZADO.name
+    }
     suspend fun guardarLetraPorLetra(activo: Boolean)   = editar { it[Claves.LETRA_POR_LETRA] = activo }
     suspend fun guardarFuenteLetras(f: FuenteLetras)    = editar { it[Claves.FUENTE_LETRAS] = f.name }
     // Reproducción
@@ -187,6 +204,8 @@ class RepositorioPreferencias @Inject constructor(
         it[Claves.TEMA] = a.tema.name
         it[Claves.DESENFOQUE_FONDO] = a.blurPlayerBg
         it[Claves.LIQUID_GLASS] = a.liquidGlassEnabled
+        it[Claves.CRISTAL_DESENFOQUE] = a.cristalDesenfoque.coerceIn(50, 200)
+        it[Claves.CRISTAL_LUPA] = a.cristalLupa.coerceIn(0, 200)
         it[Claves.SEGUNDO_PLANO] = a.reproduccionSegundoPlano
         it[Claves.CROSSFADE] = a.crossfadeSegundos.coerceIn(0, 10)
         it[Claves.NORMALIZAR] = a.normalizarVolumen
@@ -213,6 +232,7 @@ class RepositorioPreferencias @Inject constructor(
         it[Claves.LETRAS_TAMANO] = a.tamanoFuenteLetras.coerceIn(12, 28)
         it[Claves.LETRAS_RETRASO] = a.retrasoLetrasMs.coerceIn(-500, 1500)
         it[Claves.LETRA_POR_LETRA] = a.letraPorLetra
+        it[Claves.FONDO_DIFUMINADO] = a.fondoDifuminado.coerceIn(0, 100)
         it[Claves.FUENTE_LETRAS] = a.fuenteLetras.name
     }
 

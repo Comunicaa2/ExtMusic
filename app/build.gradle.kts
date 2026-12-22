@@ -22,17 +22,17 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 android {
     namespace = "com.auramusic.app"
-    // compileSdk 37: lo exigen Compose 1.12 y Backdrop (liquid glass). targetSdk se
+    // compileSdk 37.2: lo exigen Compose 1.13 y Backdrop 2.0.2 (liquid glass). targetSdk se
     // queda en 34 para no cambiar el comportamiento de la app en el teléfono.
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.auramusic.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.4.4"
+        versionCode = 15
+        versionName = "1.4.5"
 
         // (M2) Se eliminaron YT_CLIENT_ID / YT_CLIENT_SECRET: eran del login de TV
         // antiguo, ningún .kt los usa y quedaban expuestos en el APK. El login nativo
@@ -93,7 +93,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -104,31 +104,31 @@ dependencies {
     implementation("androidx.compose.material3:material3-window-size-class")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
 
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     // Splash screen de AndroidX: evita el flash blanco al arrancar (Fase 2).
     implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
 
     // Media3 completo — FLAC, ALAC, WAV, Opus, HiRes
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-session:1.11.2")
     // Sin media3-ui, -exoplayer-dash ni -exoplayer-hls: no se usaban (solo audio
     // progresivo) y DASH/HLS se cargaban igual por reflexión.
-    implementation("androidx.media3:media3-common:1.11.1")
-    implementation("androidx.media3:media3-database:1.11.1")
-    implementation("androidx.media3:media3-datasource:1.11.1")
+    implementation("androidx.media3:media3-common:1.11.2")
+    implementation("androidx.media3:media3-database:1.11.2")
+    implementation("androidx.media3:media3-datasource:1.11.2")
     // El audio se descarga con OkHttp y no con DefaultHttpDataSource (ver MusicService).
-    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
-    implementation("androidx.media3:media3-extractor:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.2")
+    implementation("androidx.media3:media3-extractor:1.11.2")
 
     // Hilt
-    implementation("com.google.dagger:hilt-android:2.60.1")
-    ksp("com.google.dagger:hilt-android-compiler:2.60.1")
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-android-compiler:2.61")
     implementation("androidx.hilt:hilt-navigation-compose:1.4.0")
 
     // Room
@@ -137,19 +137,19 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
 
     // Ktor (motor OkHttp; los de Android y el registro de peticiones no se usaban)
-    implementation("io.ktor:ktor-client-content-negotiation:3.6.0")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
-    implementation("io.ktor:ktor-client-okhttp:3.6.0")
+    implementation("io.ktor:ktor-client-content-negotiation:3.6.3")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.3")
+    implementation("io.ktor:ktor-client-okhttp:3.6.3")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     // Liquid glass (desenfoque + refracción tipo lupa en los bordes) para el mini
     // reproductor y la barra inferior. Kyant0/AndroidLiquidGlass, Apache-2.0; es la
     // misma librería que usa SimpMusic. La refracción necesita Android 13 (API 33).
-    implementation("io.github.kyant0:backdrop:2.0.1")
+    implementation("io.github.kyant0:backdrop:2.0.2")
     implementation("io.github.kyant0:shapes:1.2.1")
-    implementation("androidx.palette:palette-ktx:1.0.0")
-    implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.palette:palette-ktx:1.1.0")
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // WorkManager + Hilt
@@ -165,10 +165,10 @@ dependencies {
 
     // Arreglos de seguridad en dependencias transitivas (no se usan directamente).
     constraints {
-        implementation("org.jsoup:jsoup:1.23.2") {
+        implementation("org.jsoup:jsoup:1.24.1") {
             because("CVE-2026-75140: memoria del parser XML (la trae NewPipeExtractor 0.26.5 en 1.22.2)")
         }
-        implementation("com.google.guava:guava:33.7.2-android") {
+        implementation("com.google.guava:guava:33.8.0-android") {
             because("CVE-2026-102554: deserialización (la trae Media3 1.11.1 en 33.3.1)")
         }
     }
@@ -178,7 +178,7 @@ dependencies {
     // de poToken, PR #1272). Es el mismo motor de extracción del ecosistema
     // NewPipe/BravePipe en el que se apoya SimpMusic para el stream real.
     // v0.27.1: parseo de n-sig actualizado (#1545, #1556). Pide Java 17.
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

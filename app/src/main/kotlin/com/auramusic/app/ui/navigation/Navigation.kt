@@ -1,5 +1,6 @@
 package com.auramusic.app.ui.navigation
 
+import com.auramusic.app.ui.theme.ConFondoOpaco
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -101,11 +102,11 @@ fun AuraNavHost(navController: NavHostController, playerViewModel: PlayerViewMod
             arguments = listOf(navArgument("browseId") { type = NavType.StringType; nullable = true; defaultValue = null })
         ) { back ->
             val id = back.arguments?.getString("artistId") ?: return@composable
-            ArtistScreen(id, back.arguments?.getString("browseId"), navController, playerViewModel)
+            ConFondoOpaco { ArtistScreen(id, back.arguments?.getString("browseId"), navController, playerViewModel) }
         }
         composable(Screen.Coleccion.route) { back ->
             val id = back.arguments?.getString("browseId") ?: return@composable
-            ColeccionScreen(id, navController, playerViewModel)
+            ConFondoOpaco { ColeccionScreen(id, navController, playerViewModel) }
         }
         composable(Screen.Downloads.route) {
             DownloadsScreen(navController, playerViewModel)

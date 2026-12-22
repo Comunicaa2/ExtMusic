@@ -807,6 +807,15 @@ class PlayerViewModel @Inject constructor(
     /** ⋮ "Añadir a la cola": entra al final. */
     fun anadirACola(cancion: SongEntity) = encolar(cancion, despuesDeLaActual = false)
 
+    /** ⋮ de una playlist: todas al final de la cola, en su orden. */
+    fun anadirVariasACola(canciones: List<SongEntity>) {
+        viewModelScope.launch {
+            val mc = esperarController() ?: return@launch
+            if (mc.mediaItemCount == 0) reproducirCola(canciones)
+            else mc.addMediaItems(canciones.map { construirMediaItem(it) })
+        }
+    }
+
     // Sin nada en la cola, la canción suena ya. La cola se guarda sola al cambiar
     // (MusicService.guardarCola) y leerCola() la vuelve a pintar.
     private fun encolar(cancion: SongEntity, despuesDeLaActual: Boolean) {

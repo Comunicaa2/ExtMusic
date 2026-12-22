@@ -42,7 +42,7 @@ fun SelectorPerfil(vm: PerfilesViewModel) {
             Text(activo?.nombre.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 120.dp))
         }
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
             Text(stringResource(R.string.perfiles_titulo), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

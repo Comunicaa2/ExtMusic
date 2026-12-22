@@ -394,9 +394,11 @@ fun LibraryScreen(navController: NavController, playerViewModel: PlayerViewModel
                         }
                     },
                     trailingContent = {
-                        IconButton(onClick = { plABorrar = pl }) {
-                            Icon(Icons.Default.DeleteOutline, null)
-                        }
+                        com.auramusic.app.ui.components.MenuPlaylist(
+                            playlist = pl, otras = playlists.filter { it.id != pl.id },
+                            playlistVm = playlistVm, playerViewModel = playerViewModel,
+                            alBorrar = { plABorrar = pl }
+                        )
                     },
                     // Mejora 9: tocar la playlist abre su vista interna (lista + botones
                     // reproducir/aleatorio, reordenar y compartir).
@@ -717,8 +719,13 @@ fun formatMs(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
+// Se llaman por cada fila al dibujar las listas: las expresiones se compilan una vez.
+private val SEPARADOR_ARTISTAS = Regex(",|feat\\.|ft\\.|&|×| x |\\+| and ", RegexOption.IGNORE_CASE)
+private val TAMANO_MINIATURA = Regex("=w\\d+-h\\d+")
+private val MINIATURA_VIDEO = Regex("/(default|mqdefault|sddefault)\\.jpg")
+
 fun extractMainArtist(raw: String): String =
-    raw.split(Regex(",|feat\\.|ft\\.|&|×| x |\\+| and ", RegexOption.IGNORE_CASE))
+    raw.split(SEPARADOR_ARTISTAS)
         .firstOrNull()?.trim()?.take(60) ?: raw.take(60)
 
 // Mejora 10: sube la resolución de las miniaturas. YouTube Music/Google sirven
@@ -729,9 +736,9 @@ fun mejorarCaratula(url: String?): String? {
     if (url.isNullOrBlank()) return url
     return when {
         url.contains("googleusercontent.com") || url.contains("ggpht.com") ->
-            url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
+            url.replace(TAMANO_MINIATURA, "=w544-h544")
         url.contains("ytimg.com") ->
-            url.replace(Regex("/(default|mqdefault|sddefault)\\.jpg"), "/hqdefault.jpg")
+            url.replace(MINIATURA_VIDEO, "/hqdefault.jpg")
         else -> url
     }
 }

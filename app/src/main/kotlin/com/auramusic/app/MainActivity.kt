@@ -1,5 +1,8 @@
 package com.auramusic.app
 
+import com.auramusic.app.ui.theme.TemaConFoto
+import com.auramusic.app.ui.theme.ConFondoOpaco
+import com.auramusic.app.ui.theme.fondoFoto
 import com.auramusic.app.ui.components.LocalIntentoRed
 import com.auramusic.app.ui.components.conReintento
 import android.content.Intent
@@ -74,6 +77,8 @@ import com.auramusic.app.ui.theme.encogerConGesto
 import kotlinx.coroutines.launch
 import com.auramusic.app.ui.theme.LocalTransicionCompartida
 import com.auramusic.app.ui.theme.sinAnimacion
+import com.auramusic.app.ui.theme.AjusteCristal
+import com.auramusic.app.ui.theme.LocalAjusteCristal
 import com.auramusic.app.ui.theme.capsulaCristal
 import com.auramusic.app.ui.theme.cristalDisponible
 import com.auramusic.app.ui.theme.ALTO_GOTA
@@ -142,7 +147,7 @@ class MainActivity : ComponentActivity() {
             val ventanaExpandida = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded
             // Fallo 5: las portadas se reintentan solas cuando vuelve la red.
             val intentoRed by playerViewModel.intentoRed.collectAsState()
-            AuraMusicTheme(tema = ajustes.tema) {
+            TemaConFoto(ajustes) {
               CompositionLocalProvider(LocalIntentoRed provides intentoRed, LocalMovimientoReducido provides rememberMovimientoReducido()) {
                 AuraMusicApp(
                     playerViewModel = playerViewModel,
@@ -297,7 +302,7 @@ fun AuraMusicApp(
         SharedTransitionLayout {
         CompositionLocalProvider(LocalTransicionCompartida provides this) {
         Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).fondoFoto()) {
             AnimatedVisibility(
                 visible = !isNowPlaying,
                 enter = slideInHorizontally { -it },
@@ -320,7 +325,7 @@ fun AuraMusicApp(
                 }
             }
         }
-        CapaReproductor(isNowPlaying, navController, playerViewModel, reproductorTapa)
+        ConFondoOpaco { CapaReproductor(isNowPlaying, navController, playerViewModel, reproductorTapa) }
         }
         }
         }
@@ -336,6 +341,9 @@ fun AuraMusicApp(
         val colorFondo = MaterialTheme.colorScheme.background
         // Surface (no Box) para dar a las pantallas el color de texto del tema, como
         // hacía el Scaffold; con un Box el texto sin color explícito salía negro.
+        CompositionLocalProvider(
+            LocalAjusteCristal provides AjusteCristal(ajustes.cristalDesenfoque / 100f, ajustes.cristalLupa / 100f)
+        ) {
         Surface(Modifier.fillMaxSize(), color = colorFondo, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -343,6 +351,7 @@ fun AuraMusicApp(
                     .noDibujarSi(reproductorTapa)
                     .then(if (conCristal) Modifier.layerBackdrop(fondoCristal) else Modifier)
                     .background(colorFondo)
+                    .fondoFoto()
             ) {
                 ContenidoPrincipal(navController, playerViewModel)
             }
@@ -399,10 +408,11 @@ fun AuraMusicApp(
                     medirFondo = !isNowPlaying
                 )
             }
-            CapaReproductor(isNowPlaying, navController, playerViewModel, reproductorTapa)
+            ConFondoOpaco { CapaReproductor(isNowPlaying, navController, playerViewModel, reproductorTapa) }
             }
             }
             }
+        }
         }
         }
     }

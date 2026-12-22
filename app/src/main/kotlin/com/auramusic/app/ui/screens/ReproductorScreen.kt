@@ -425,7 +425,7 @@ private fun CabeceraReproductor(
         }
         Box {
             IconButton(onClick = { onMenu(true) }) { Icon(Icons.Default.MoreVert, stringResource(R.string.player_mas_opciones)) }
-            DropdownMenu(expanded = menuAbierto, onDismissRequest = { onMenu(false) }) {
+            DropdownMenu(expanded = menuAbierto, onDismissRequest = { onMenu(false) }, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                 MenuReproductor(vm, onCerrar = { onMenu(false) }, mostrarVerLetra, onAnadirPlaylist, onTemporizador, onVerLetra)
             }
         }

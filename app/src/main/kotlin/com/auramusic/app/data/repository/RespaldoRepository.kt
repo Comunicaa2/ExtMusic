@@ -657,6 +657,9 @@ private data class AjustesRespaldo(
     val tema: String? = null,
     val desenfoqueFondo: Boolean? = null,
     val liquidGlass: Boolean? = null,
+    val cristalDesenfoque: Int? = null,
+    val cristalLupa: Int? = null,
+    val fondoDifuminado: Int? = null,
     val segundoPlano: Boolean? = null,
     val crossfadeSegundos: Int? = null,
     val normalizarVolumen: Boolean? = null,
@@ -690,6 +693,9 @@ private data class AjustesRespaldo(
         tema = enumO(tema, a.tema),
         blurPlayerBg = desenfoqueFondo ?: a.blurPlayerBg,
         liquidGlassEnabled = liquidGlass ?: a.liquidGlassEnabled,
+        cristalDesenfoque = cristalDesenfoque ?: a.cristalDesenfoque,
+        cristalLupa = cristalLupa ?: a.cristalLupa,
+        fondoDifuminado = fondoDifuminado ?: a.fondoDifuminado,
         reproduccionSegundoPlano = segundoPlano ?: a.reproduccionSegundoPlano,
         crossfadeSegundos = crossfadeSegundos ?: a.crossfadeSegundos,
         normalizarVolumen = normalizarVolumen ?: a.normalizarVolumen,
@@ -725,6 +731,7 @@ private inline fun <reified E : Enum<E>> enumO(nombre: String?, porDefecto: E): 
 
 private fun AppSettings.aRespaldo() = AjustesRespaldo(
     tema = tema.name, desenfoqueFondo = blurPlayerBg, liquidGlass = liquidGlassEnabled,
+    cristalDesenfoque = cristalDesenfoque, cristalLupa = cristalLupa, fondoDifuminado = fondoDifuminado,
     segundoPlano = reproduccionSegundoPlano, crossfadeSegundos = crossfadeSegundos,
     normalizarVolumen = normalizarVolumen, ahorroAudio = ahorroAudio, colaAleatoria = colaAleatoria,
     ocultarExplicito = ocultarExplicito, reproduccionAutomatica = reproduccionAutomatica, datosMoviles = permitirDatosMoviles, codec = codecAudio.name,

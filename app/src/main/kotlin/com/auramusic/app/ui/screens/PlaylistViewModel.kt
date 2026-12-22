@@ -72,6 +72,13 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { alTerminar(playlistDao.anadirAlFinal(playlistId, songId)) }
     }
 
+    /** Copia varias canciones al final de otra playlist; devuelve cuántas no estaban ya. */
+    fun anadirVarias(playlistId: String, songIds: List<String>, alTerminar: (Int) -> Unit) {
+        viewModelScope.launch {
+            alTerminar(songIds.count { playlistDao.anadirAlFinal(playlistId, it) })
+        }
+    }
+
     /** BB: crea una playlist nueva y le añade la canción de una vez. */
     fun crearYAgregar(nombre: String, songId: String) {
         viewModelScope.launch {

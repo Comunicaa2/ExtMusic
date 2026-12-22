@@ -45,6 +45,14 @@ class SettingsViewModel @Inject constructor(
     fun toggleBlurPlayerBg() = lanzar { repositorio.guardarDesenfoqueFondo(!settings.value.blurPlayerBg) }
     fun setFuenteLetras(f: FuenteLetras) = lanzar { repositorio.guardarFuenteLetras(f) }
     fun toggleLetraPorLetra() = lanzar { repositorio.guardarLetraPorLetra(!settings.value.letraPorLetra) }
+    fun guardarCristalDesenfoque(pct: Int) = lanzar { repositorio.guardarCristalDesenfoque(pct) }
+    fun guardarCristalLupa(pct: Int) = lanzar { repositorio.guardarCristalLupa(pct) }
+    fun restablecerCristal() = lanzar {
+        repositorio.guardarCristalDesenfoque(100)
+        repositorio.guardarCristalLupa(100)
+    }
+    fun guardarFondoDifuminado(pct: Int) = lanzar { repositorio.guardarFondoDifuminado(pct) }
+    fun guardarFondoNuevo() = lanzar { repositorio.guardarFondoNuevo() }
     fun toggleLiquidGlass()  = lanzar { repositorio.guardarLiquidGlass(!settings.value.liquidGlassEnabled) }
 
     // ── Reproducción ─────────────────────────────────────────────────────────

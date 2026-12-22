@@ -3,6 +3,7 @@ package com.auramusic.app.ui.theme
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -116,9 +117,15 @@ fun Modifier.capsulaCristal(
     return this.cristalInteractivo(
         fondo = fondo, forma = forma, oscuro = oscuro,
         luminancia = { luminancia?.value ?: 0.5f }, capa = capa,
-        pulsacion = pulsacion, escalaPulsado = escalaPulsado
+        pulsacion = pulsacion, escalaPulsado = escalaPulsado,
+        ajuste = LocalAjusteCristal.current
     )
 }
+
+/** Intensidad elegida en Ajustes, como factor: 1 = el cristal tal como se diseñó. */
+data class AjusteCristal(val desenfoque: Float = 1f, val lupa: Float = 1f)
+
+val LocalAjusteCristal = compositionLocalOf { AjusteCristal() }
 
 /**
  * El cristal en sí: desenfoque y velo según la luminancia de detrás, saturación
@@ -134,7 +141,8 @@ fun Modifier.cristalInteractivo(
     pulsacion: PulsacionCristal?,
     escalaPulsado: Float = 1.12f,
     veloMinimo: Float = 0.12f,
-    veloMaximo: Float = 0.5f
+    veloMaximo: Float = 0.5f,
+    ajuste: AjusteCristal = AjusteCristal()
 ): Modifier =
     this.drawBackdrop(
         backdrop = fondo,
@@ -148,12 +156,12 @@ fun Modifier.cristalInteractivo(
             // claros. Lo que oscurece es el velo de onDrawSurface.
             colorControls(0.05f, 1f, 1.5f)
             blur(
-                (if (l > 0f) lerp(8.dp.toPx(), 16.dp.toPx(), l) else lerp(8.dp.toPx(), 2.dp.toPx(), -l)) +
-                    2.dp.toPx() * p
+                ((if (l > 0f) lerp(8.dp.toPx(), 16.dp.toPx(), l) else lerp(8.dp.toPx(), 2.dp.toPx(), -l)) +
+                    2.dp.toPx() * p) * ajuste.desenfoque
             )
             // Altura de refracción por debajo de la mitad del alto: si la de arriba y la de
             // abajo se tocan, en una píldora ancha sale una raya oscura en medio.
-            lens(size.minDimension / 4f + 2.dp.toPx() * p, size.minDimension / 2f, false)
+            lens(size.minDimension / 4f + 2.dp.toPx() * p, size.minDimension / 2f * ajuste.lupa, false)
         },
         onDrawBackdrop = { dibujar ->
             dibujar()

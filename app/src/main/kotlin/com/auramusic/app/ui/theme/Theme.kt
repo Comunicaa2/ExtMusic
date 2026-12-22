@@ -60,7 +60,7 @@ fun AuraMusicTheme(
             // lo deja gris muy claro sobre blanco. Gris oscuro legible (~9:1 sobre #FFF).
             base.copy(onSurfaceVariant = Color(0xFF44445A))
         }
-        TemaApp.OSCURO -> esquemaOscuro
+        TemaApp.OSCURO, TemaApp.PERSONALIZADO -> esquemaOscuro
         // AMOLED = el MISMO modo Oscuro, pero con los fondos en negro puro.
         // Acentos, texto, iconos y toggles quedan IDÉNTICOS al Oscuro; solo los
         // fondos grises se vuelven #000000. No es un esquema nuevo.

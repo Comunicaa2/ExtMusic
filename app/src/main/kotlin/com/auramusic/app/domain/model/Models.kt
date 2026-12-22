@@ -62,6 +62,7 @@ enum class TemaApp(val etiqueta: String) {
     CLARO("Claro"),
     OSCURO("Oscuro"),
     AMOLED("AMOLED (negro puro)"),
+    PERSONALIZADO("Personalizado"),
 }
 
 /** De dónde salen las letras: AUTOMATICA = LRCLIB y, si no tiene la letra, KuGou. Solo se guarda el `name`. */
@@ -92,6 +93,12 @@ data class AppSettings(
     val tema: TemaApp = TemaApp.OSCURO,
     val blurPlayerBg: Boolean = true,
     val liquidGlassEnabled: Boolean = true,
+    // Intensidad del cristal en %; 100 = como se diseñó. El desenfoque no baja de 50: el texto de detrás tapaba los títulos.
+    val cristalDesenfoque: Int = 100,
+    val cristalLupa: Int = 100,
+    // Tema Personalizado: difuminado de la foto (0..100) y marca de cuándo se cambió.
+    val fondoDifuminado: Int = 40,
+    val fondoVersion: Long = 0,
     // Letras: el relleno palabra por palabra del visor a pantalla completa (1.4.4); apagado de fábrica.
     val letraPorLetra: Boolean = false,
     val fuenteLetras: FuenteLetras = FuenteLetras.AUTOMATICA,

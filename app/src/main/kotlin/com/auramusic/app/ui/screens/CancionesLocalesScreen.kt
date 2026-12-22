@@ -5,6 +5,7 @@ package com.auramusic.app.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -12,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material3.*
@@ -65,14 +65,14 @@ fun CancionesLocalesScreen(navController: NavController, playerViewModel: Player
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.local_titulo)) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.accion_atras))
-                    }
-                }
-            )
+            // Es una pestaña de la barra inferior: sin flecha de volver y con el título como el de Biblioteca.
+            Box(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 12.dp).height(48.dp),
+                Alignment.CenterStart
+            ) {
+                Text(stringResource(R.string.local_titulo), style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {

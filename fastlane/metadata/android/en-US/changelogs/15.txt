@@ -1,0 +1,6 @@
+• New Custom theme: use your own photo as background and choose how blurred it is.
+• Adjust liquid glass blur and lens (Android 13+).
+• Playlists now have a ⋮ menu with more options.
+• Share sends just the link; a playlist, one link per 50 songs.
+• More reliable downloads.
+• Clearer menus and small fixes.

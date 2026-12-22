@@ -71,7 +71,7 @@ class DescargaWorker @AssistedInject constructor(
         // 1) URL del stream con el motor de F3, aplicando la calidad elegida.
         // El códec y el formato salen de la calidad (AudioQuality.codec), así un
         // .m4a es AAC y un .opus es Opus.
-        val audioInfo = innertube.getAudioUrl(videoId, calidad, calidad.codec)
+        var audioInfo = innertube.getAudioUrl(videoId, calidad, calidad.codec)
             ?: return fallar(videoId, title.ifBlank { videoId }, null)
 
         // 2) Destino: caché interna privada filesDir/downloads (no visible al usuario).
@@ -109,6 +109,7 @@ class DescargaWorker @AssistedInject constructor(
             var hechos = 0L
             var ultimoPct = -5
             var completoDeUnaVez = false   // el servidor ignoró el Range y mandó todo
+            var direccionesNuevas = 0
             archivoParcial.outputStream().use { out ->
                 while (total < 0 || hechos < total) {
                     contexto.ensureActive()
@@ -116,6 +117,7 @@ class DescargaWorker @AssistedInject constructor(
                     val pedido = Request.Builder().url(audioInfo.url)
                         .header("Range", "bytes=$hechos-$hasta").build()
                     val recibidos = okhttp.newCall(pedido).execute().use { resp ->
+                        if (resp.code in CODIGOS_RECHAZO && direccionesNuevas < MAX_DIRECCIONES_NUEVAS) return@use RECHAZADA
                         if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                         val cuerpo = resp.body ?: throw RespuestaInvalida("Respuesta sin cuerpo")
                         // Antes de escribir: el trozo tiene que ser el pedido (ver LimitesDescarga).
@@ -133,6 +135,21 @@ class DescargaWorker @AssistedInject constructor(
                         if (tramo.largo != null && n != tramo.largo)
                             throw IOException("Trozo cortado: $n de ${tramo.largo} bytes")
                         n
+                    }
+                    // YouTube entrega a veces direcciones que pasan la comprobación de 1 byte y
+                    // rechazan los trozos grandes: se descarta y se pide otra, como al reproducir.
+                    if (recibidos == RECHAZADA) {
+                        direccionesNuevas++
+                        innertube.olvidarUrl(videoId)
+                        val nueva = innertube.getAudioUrl(videoId, calidad, calidad.codec, audioInfo.archivo)
+                            ?: throw IOException("Sin otra dirección de audio")
+                        // Con algo ya escrito solo se sigue si es el mismo archivo.
+                        if (hechos > 0 && nueva.archivo != audioInfo.archivo)
+                            throw IOException("La dirección nueva es de otro archivo")
+                        audioInfo = nueva
+                        if (hechos == 0L) total = nueva.archivo?.clen?.takeIf { it > 0 } ?: -1L
+                        if (total > TOPE_DESCARGA) throw RespuestaInvalida("Archivo de $total bytes, pasa del tope")
+                        continue
                     }
                     hechos += recibidos
                     if (total > 0) {
@@ -166,6 +183,7 @@ class DescargaWorker @AssistedInject constructor(
             throw e
         } catch (e: Exception) {
             archivoParcial.delete()   // no dejar un archivo a medias que parezca válido
+            innertube.olvidarUrl(videoId)   // que "Reintentar descarga" no repita la misma dirección
             nm.cancel(notifId)
             return fallar(videoId, nombre, e)
         }
@@ -249,6 +267,11 @@ class DescargaWorker @AssistedInject constructor(
         private const val CANAL_DESCARGAS = "descargas"
         /** Holgura sobre el tamaño de la canción al comprobar el espacio. */
         private const val MARGEN_ESPACIO = 2L * 1024 * 1024
+        /** Respuestas con las que YouTube rechaza una dirección de audio. */
+        private val CODIGOS_RECHAZO = intArrayOf(403, 410)
+        private const val MAX_DIRECCIONES_NUEVAS = 3
+        /** Marca de "dirección rechazada" en lugar de bytes recibidos. */
+        private const val RECHAZADA = -1L
         const val KEY_VIDEO_ID = "videoId"
         const val KEY_TITLE = "title"
         const val KEY_ARTIST = "artist"

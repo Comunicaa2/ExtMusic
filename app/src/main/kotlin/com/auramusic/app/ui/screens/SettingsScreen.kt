@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
         TemaApp.CLARO  -> R.string.tema_claro
         TemaApp.OSCURO -> R.string.tema_oscuro
         TemaApp.AMOLED -> R.string.tema_amoled
+        TemaApp.PERSONALIZADO -> R.string.tema_personalizado
     }
 )
 @Composable fun FuenteLetras.textoUi(): String = stringResource(
@@ -179,10 +180,10 @@ fun SettingsScreen(navController: NavController) {
         },
         actual = s.fuenteLetras, onElegir = { vm.setFuenteLetras(it); dlgFuenteLetras = false }, onCerrar = { dlgFuenteLetras = false }
     )
-    if (dlgTema) com.auramusic.app.ui.components.DialogoOpciones(
-        titulo = stringResource(R.string.ajustes_tema),
-        opciones = TemaApp.values().map { com.auramusic.app.ui.components.OpcionConDescripcion(it, it.textoUi()) },
-        actual = s.tema, onElegir = { vm.setTema(it); dlgTema = false }, onCerrar = { dlgTema = false }
+    if (dlgTema) com.auramusic.app.ui.components.DialogoTema(
+        actual = s.tema, difuminado = s.fondoDifuminado,
+        onElegir = { vm.setTema(it) }, onFotoGuardada = { vm.guardarFondoNuevo() },
+        onDifuminado = { vm.guardarFondoDifuminado(it) }, onCerrar = { dlgTema = false }
     )
     if (dlgCalidadRepro) com.auramusic.app.ui.components.DialogoOpciones(
         titulo = stringResource(R.string.ajustes_calidad_repro),
@@ -294,8 +295,11 @@ fun SettingsScreen(navController: NavController) {
         // Encima del mini reproductor y la barra flotantes (si no, quedaba tapado).
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 160.dp)) }
     ) { padding ->
+        // El margen de arriba va fuera de la lista: con fondo de foto la barra es transparente
+        // y, al desplazar, las filas se encimaban con el título.
         LazyColumn(
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 160.dp)
+            modifier = Modifier.padding(top = padding.calculateTopPadding()),
+            contentPadding = PaddingValues(bottom = 160.dp)
         ) {
             // Orden: Sonido, Reproducción, Descargas, Letras, Apariencia, Tus datos,
             // Acerca de. Cada nivel de calidad fija su códec/formato (ver
@@ -477,6 +481,33 @@ fun SettingsScreen(navController: NavController) {
                         icon = Icons.Default.AutoAwesome
                     )
                 }
+                if (s.liquidGlassEnabled) {
+                    item {
+                        SettingsSliderItem(
+                            title = stringResource(R.string.ui_cristal_desenfoque),
+                            valor = s.cristalDesenfoque, rango = 50f..200f, pasos = 5,
+                            icon = Icons.Default.BlurOn,
+                            valorTexto = { porcentajeCristal(it) },
+                            onCommit = { vm.guardarCristalDesenfoque(it) }
+                        )
+                    }
+                    item {
+                        SettingsSliderItem(
+                            title = stringResource(R.string.ui_cristal_lupa),
+                            valor = s.cristalLupa, rango = 0f..200f, pasos = 7,
+                            icon = Icons.Default.ZoomIn,
+                            valorTexto = { porcentajeCristal(it) },
+                            onCommit = { vm.guardarCristalLupa(it) }
+                        )
+                    }
+                    if (s.cristalDesenfoque != 100 || s.cristalLupa != 100) item {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                            TextButton(onClick = { vm.restablecerCristal() }) {
+                                Text(stringResource(R.string.ui_cristal_restablecer))
+                            }
+                        }
+                    }
+                }
             }
 
             // ── Tus datos ──────────────────────────────────────────────────
@@ -632,6 +663,11 @@ fun SettingsClickItem(
 }
 
 /** Fila con deslizador para ajustes numéricos (crossfade, caché, tamaño de fuente). */
+@Composable
+private fun porcentajeCristal(pct: Int): String =
+    if (pct == 100) stringResource(R.string.ui_cristal_original)
+    else stringResource(R.string.ui_cristal_porcentaje, pct)
+
 @Composable
 fun SettingsSliderItem(
     title: String,

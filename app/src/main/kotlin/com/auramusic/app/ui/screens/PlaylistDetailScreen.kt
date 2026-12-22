@@ -125,7 +125,12 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
             )
         }
     ) { padding ->
-        LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 160.dp)) {
+        // El margen de arriba va fuera de la lista: con fondo de foto la barra es transparente
+        // y, al desplazar, las filas se encimaban con el título.
+        LazyColumn(
+            modifier = Modifier.padding(top = padding.calculateTopPadding()),
+            contentPadding = PaddingValues(bottom = 160.dp)
+        ) {
             // Botones: reproducir en orden / aleatoriamente.
             item {
                 Row(
@@ -263,14 +268,18 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
  * canción de YouTube lleva debajo su enlace de YouTube Music (1.4.4); las del teléfono,
  * que no tienen enlace, van solo con el nombre.
  */
-private fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<SongEntity>) {
+internal fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<SongEntity>) {
+    // Un enlace por cada 50 canciones (el tope de YouTube): abre una lista temporal sin
+    // iniciar sesión. La lista sale sin título, por eso el nombre va escrito encima.
+    val ids = canciones.mapNotNull { com.auramusic.app.ui.components.enlaceYouTubeMusic(it)?.substringAfter("?v=") }
     val texto = buildString {
         appendLine(nombre)
-        canciones.forEachIndexed { i, s ->
+        if (ids.isNotEmpty()) ids.chunked(MAXIMO_POR_ENLACE).forEach {
+            appendLine("https://www.youtube.com/watch_videos?video_ids=" + it.joinToString(","))
+        } else canciones.forEachIndexed { i, s ->   // solo del teléfono: no hay enlaces
             appendLine("${i + 1}. ${s.title} — ${s.artist}")
-            com.auramusic.app.ui.components.enlaceYouTubeMusic(s)?.let { appendLine(it) }
         }
-    }
+    }.trimEnd()
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, nombre)
@@ -278,3 +287,5 @@ private fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<Song
     }
     ctx.startActivity(Intent.createChooser(intent, null))
 }
+
+private const val MAXIMO_POR_ENLACE = 50

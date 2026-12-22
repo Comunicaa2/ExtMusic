@@ -1,6 +1,7 @@
 package com.auramusic.app.ui.components
 
 import android.widget.Toast
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +62,7 @@ fun MenuCancion(
         IconButton(onClick = { abierto = true }) {
             Icon(Icons.Default.MoreVert, stringResource(R.string.player_mas_opciones))
         }
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
             DropdownMenuItem(text = { Text(stringResource(R.string.menu_reproducir_despues)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null) },
                 onClick = {
@@ -76,6 +77,7 @@ fun MenuCancion(
                     playerViewModel.anadirACola(cancion)
                     avisar(recursos.getString(R.string.menu_anadida_cola))
                 })
+            SeparadorMenu()
             // Descargar como en el reproductor: las del teléfono no se descargan.
             val downloadVm: DownloadViewModel = hiltViewModel()
             // "Descargada" = en este perfil (null mientras carga). Si el archivo es
@@ -128,6 +130,7 @@ fun MenuCancion(
                     navController.navigate(Screen.Artist.createRoute(extractMainArtist(cancion.artist),
                         cancion.artistId.ifBlank { null }))
                 })
+            SeparadorMenu()
             OpcionCompartir(cancion) { abierto = false }
             OpcionNoRecomendar(cancion, playerViewModel, alCerrar = { abierto = false })
         }

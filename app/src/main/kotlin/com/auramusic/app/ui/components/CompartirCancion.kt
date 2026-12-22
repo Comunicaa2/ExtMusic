@@ -22,14 +22,12 @@ private val ID_DE_VIDEO = Regex("[A-Za-z0-9_-]{11}")
 
 /** https://music.youtube.com/watch?v=ID, o null si la canción no es de YouTube o no tiene un id válido. */
 fun enlaceYouTubeMusic(cancion: SongEntity): String? {
-    if (cancion.origen != OrigenCancion.YOUTUBE.name) return null
-    val id = cancion.fuente.ifBlank { cancion.id }
+    // Una descargada queda como LOCAL y su `fuente` es la ruta del archivo: el id de YouTube
+    // es `id`. En las del teléfono `id` es una URI content://, que no pasa el filtro.
+    val id = if (cancion.origen == OrigenCancion.YOUTUBE.name) cancion.fuente.ifBlank { cancion.id }
+        else cancion.id
     return if (ID_DE_VIDEO.matches(id)) "https://music.youtube.com/watch?v=$id" else null
 }
-
-/** «Título — Artista» y el enlace, en dos líneas, para cualquier app de mensajes. */
-fun textoParaCompartir(cancion: SongEntity, enlace: String): String =
-    listOf(cancion.title, cancion.artist).filter { it.isNotBlank() }.joinToString(" — ") + "\n" + enlace
 
 /** ⋮ «Compartir» (también en el menú del reproductor). No se dibuja si la canción no tiene enlace. */
 @Composable
@@ -43,8 +41,8 @@ fun OpcionCompartir(cancion: SongEntity, alCerrar: () -> Unit) {
             alCerrar()
             val envio = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, cancion.title)
-                putExtra(Intent.EXTRA_TEXT, textoParaCompartir(cancion, enlace))
+                // Solo el enlace: la app que lo recibe ya muestra el nombre y la portada.
+                putExtra(Intent.EXTRA_TEXT, enlace)
             }
             runCatching {
                 contexto.startActivity(Intent.createChooser(envio, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

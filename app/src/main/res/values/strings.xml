@@ -182,6 +182,16 @@
     <!-- Interfaz -->
     <string name="ui_desenfocar">Fondo con el color de la portada</string>
     <string name="ui_desenfocar_desc">El reproductor, el artista y el álbum se tiñen con el color de la portada (tema oscuro)</string>
+    <string name="tema_personalizado">Personalizado</string>
+    <string name="tema_cambiar_foto">Cambiar foto</string>
+    <string name="tema_difuminar">Difuminar foto</string>
+    <string name="tema_listo">Listo</string>
+    <string name="tema_foto_error">No se pudo usar esa foto</string>
+    <string name="ui_cristal_desenfoque">Desenfoque</string>
+    <string name="ui_cristal_lupa">Lupa</string>
+    <string name="ui_cristal_original">Original</string>
+    <string name="ui_cristal_porcentaje">%d %%</string>
+    <string name="ui_cristal_restablecer">Restablecer</string>
     <string name="ui_liquid_glass">Liquid glass</string>
     <string name="ui_liquid_glass_desc">Cristal con efecto lupa en el mini reproductor y la barra inferior</string>
 
@@ -195,7 +205,7 @@
     <string name="rep_normalizar">Normalizar volumen</string>
     <string name="rep_normalizar_desc">Sube las canciones flojas y suaviza los picos</string>
     <string name="rep_ahorro_audio">Ahorro de batería</string>
-    <string name="rep_ahorro_audio_desc">El chip de audio decodifica la música en vez del procesador. Usa AAC (~128 kbps), el formato que admiten más teléfonos. No funciona con Normalizar volumen, Dolby Atmos ni efectos de sonido de otras apps</string>
+    <string name="rep_ahorro_audio_desc">Usa AAC. Sin Normalizar volumen ni efectos de sonido</string>
     <string name="rep_ahorro_audio_roto">El chip de audio de este teléfono falló desde su última actualización, así que se ahorra batería por otra vía. Apágalo y enciéndelo para reintentar</string>
     <string name="rep_aleatoria">Barajar al reproducir una lista</string>
     <string name="rep_aleatoria_desc">La canción que elijas suena primero y el resto en orden aleatorio</string>
@@ -314,6 +324,7 @@
     <string name="importar_listo">Listo</string>
     <string name="importar_enlace_malo">Ese enlace no es de una playlist de YouTube</string>
     <string name="importar_error">No se pudo importar. ¿Es privada o no tienes conexión?</string>
+    <string name="playlist_opciones">Opciones de %1$s</string>
     <string name="playlist_nombre">Nombre</string>
     <string name="accion_crear">Crear</string>
     <string name="biblioteca_musica_dispositivo_desc">Reproduce los archivos guardados en tu teléfono</string>
