@@ -128,7 +128,7 @@ class DescargaActualizacionWorker(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = NotificationCompat.Builder(ctx, CANAL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle(ctx.getString(R.string.act_notif_lista, version))
             .setContentText(ctx.getString(R.string.act_notif_lista_texto))
             .setContentIntent(abrir)

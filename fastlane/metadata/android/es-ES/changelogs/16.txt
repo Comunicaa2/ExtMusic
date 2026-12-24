@@ -1,0 +1,9 @@
+• Logo nuevo, con icono temático (Android 13+).
+• Ecualizador, con un ajuste para cada altavoz o auricular.
+• Widget para la pantalla de inicio.
+• Tu resumen: lo que más escuchas por día, semana, mes o año.
+• La copia de seguridad guarda el ecualizador y tus escuchas.
+• Al importar, puedes recuperar las descargas que falten.
+• Al compartir una playlist salen también las canciones del teléfono.
+• Importar una playlist ya no desordena la tuya.
+• La última canción ya no se queda parada si falla.

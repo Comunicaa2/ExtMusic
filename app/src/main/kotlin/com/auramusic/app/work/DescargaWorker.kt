@@ -85,7 +85,7 @@ class DescargaWorker @AssistedInject constructor(
         val notifId = videoId.hashCode()
         val nombre = title.ifBlank { videoId }
         val builder = NotificationCompat.Builder(applicationContext, CANAL_DESCARGAS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle(nombre)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -190,7 +190,7 @@ class DescargaWorker @AssistedInject constructor(
 
         // Notificación final "Descarga completada".
         val fin = NotificationCompat.Builder(applicationContext, CANAL_DESCARGAS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle(applicationContext.getString(R.string.desc_notif_completada))
             .setContentText(nombre)
             .setAutoCancel(true)

@@ -1,61 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Capa de PRIMER PLANO del icono adaptativo de ExtMusic (de mambo_icon_v7.svg):
-    las dos "orejas" y la onda en forma de M con degradado ámbar->caoba.
-    Va dentro de un group escalado a 0.86 para quedar en la zona segura del
-    icono adaptativo (que el lanzador no recorta con máscaras circulares).
--->
+<!-- Símbolo de ExtMusic: dos piezas entrelazadas. También es la capa temática (Android 13+). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
-
-    <group
-        android:scaleX="0.86"
-        android:scaleY="0.86"
-        android:pivotX="256"
-        android:pivotY="256">
-
-        <!-- Oreja: contorno (mismo ámbar->caoba del cabello) -->
-        <path android:pathData="M168,214 C153,176 149,146 156,120 C172,132 186,172 192,212 C184,218 176,219 168,214 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:type="linear"
-                    android:startX="100" android:startY="220"
-                    android:endX="412" android:endY="300">
-                    <item android:offset="0" android:color="#FFFFD75C" />
-                    <item android:offset="0.45" android:color="#FFFFA61E" />
-                    <item android:offset="0.8" android:color="#FFC75A2E" />
-                    <item android:offset="1" android:color="#FF8E3B2E" />
-                </gradient>
-            </aapt:attr>
-        </path>
-
-        <!-- Oreja: interior insinuado -->
-        <path
-            android:pathData="M168,200 C160,174 159,152 163,134 C172,146 180,174 183,200 C177,204 173,204 168,200 Z"
-            android:fillColor="#8E3B2E"
-            android:fillAlpha="0.35" />
-
-        <!-- Onda en M: trazo grueso redondeado con el degradado del cabello -->
-        <path
-            android:pathData="M104,262 C140,262 145,208 178,208 C213,208 220,326 256,326 C292,326 299,208 334,208 C367,208 372,262 408,262"
-            android:strokeWidth="44"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:type="linear"
-                    android:startX="100" android:startY="220"
-                    android:endX="412" android:endY="300">
-                    <item android:offset="0" android:color="#FFFFD75C" />
-                    <item android:offset="0.45" android:color="#FFFFA61E" />
-                    <item android:offset="0.8" android:color="#FFC75A2E" />
-                    <item android:offset="1" android:color="#FF8E3B2E" />
-                </gradient>
-            </aapt:attr>
-        </path>
+    <group android:translateX="96" android:translateY="96" android:scaleX="0.2" android:scaleY="0.2">
+        <group android:translateX="0.000000" android:translateY="1600.000000" android:scaleX="0.100000" android:scaleY="-0.100000">
+            <path android:fillColor="@color/icono_marca" android:pathData="M8319 14256 c-131 -46 -361 -210 -1279 -913 -327 -250 -808 -614 -1350 -1020 -438 -329 -813 -613 -1295 -982 -666 -510 -905 -734 -1138 -1072 -482 -698 -746 -1628 -688 -2424 93 -1267 717 -2397 1734 -3138 365 -266 575 -328 804 -235 139 57 216 110 760 528 125 97 360 276 522 399 161 123 382 294 490 380 108 86 329 256 491 378 1487 1120 1571 1189 1669 1373 98 183 102 226 111 1060 8 763 10 791 65 906 108 223 381 227 765 9 656 -370 1005 -1055 904 -1776 -60 -436 -229 -713 -629 -1033 -252 -202 -1272 -981 -1905 -1456 -713 -534 -788 -616 -848 -933 -26 -138 -26 -2056 0 -2187 59 -296 228 -353 515 -174 86 53 858 631 1243 930 135 105 387 298 560 429 2442 1851 2623 2002 2905 2425 583 874 806 2017 595 3051 -193 945 -706 1793 -1457 2412 -572 470 -796 515 -1197 243 -203 -137 -1147 -857 -1571 -1196 -121 -97 -398 -310 -615 -473 -217 -163 -519 -392 -671 -509 -152 -117 -359 -274 -460 -348 -308 -225 -445 -378 -504 -558 -44 -137 -47 -177 -55 -907 -9 -768 -10 -790 -70 -912 -91 -185 -292 -202 -597 -53 -877 430 -1282 1435 -899 2235 195 407 287 488 2276 1979 1050 788 1061 798 1145 1020 58 153 58 153 62 1126 5 1067 -1 1184 -68 1315 -61 119 -171 154 -320 101z" />
+        </group>
     </group>
 </vector>

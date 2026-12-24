@@ -309,6 +309,22 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun relacionarSiNoExisten(crossRefs: List<PlaylistSongCrossRef>)
 
+    @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId")
+    suspend fun idsEnPlaylist(playlistId: String): List<String>
+
+    /**
+     * Para importar sobre una playlist que quizá ya existe: las canciones nuevas van
+     * al final, en el orden en que vienen, y las que ya estaban no se mueven. Antes
+     * cada nueva tomaba su índice en la lista importada y repetía una posición.
+     */
+    @Transaction
+    suspend fun anadirNuevasAlFinal(playlistId: String, songIds: List<String>) {
+        val yaEstan = idsEnPlaylist(playlistId).toHashSet()
+        val desde = siguientePosicion(playlistId)
+        relacionarSiNoExisten(songIds.distinct().filterNot { it in yaEstan }
+            .mapIndexed { i, id -> PlaylistSongCrossRef(playlistId, id, desde + i) })
+    }
+
     /** false en cuanto la playlist deja de ser del perfil activo (cambio de perfil o borrada). */
     @Query("SELECT COUNT(*) > 0 FROM playlists WHERE id = :id AND perfilId = (SELECT id FROM perfiles WHERE activo = 1)")
     fun esDelActivo(id: String): Flow<Boolean>

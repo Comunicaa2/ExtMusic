@@ -327,6 +327,9 @@ fun SettingsScreen(navController: NavController) {
                 }
             }
             item {
+                FilaEcualizador { navController.navigate(com.auramusic.app.ui.navigation.Screen.Ecualizador.route) }
+            }
+            item {
                 SettingsToggleItem(
                     title = stringResource(R.string.rep_ahorro_audio),
                     subtitle = stringResource(
@@ -463,6 +466,7 @@ fun SettingsScreen(navController: NavController) {
                     onClick = { dlgTema = true }
                 )
             }
+            item { com.auramusic.app.ui.components.FilaWidget() }
             item {
                 SettingsToggleItem(
                     title = stringResource(R.string.ui_desenfocar),
@@ -520,6 +524,7 @@ fun SettingsScreen(navController: NavController) {
                     onClick = { dlgPerfiles = true }
                 )
             }
+            item { FilaResumen { navController.navigate(com.auramusic.app.ui.navigation.Screen.Resumen.route) } }
             item {
                 SettingsClickItem(
                     title = stringResource(R.string.no_recomendadas_titulo),

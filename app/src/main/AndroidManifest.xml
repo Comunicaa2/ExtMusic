@@ -83,6 +83,17 @@
         </service>
 
         <receiver
+            android:name=".widget.WidgetControles"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_controles" />
+        </receiver>
+
+        <receiver
             android:name=".service.ReceptorBotonesMultimedia"
             android:exported="true">
             <intent-filter>

@@ -19,20 +19,13 @@
     <!-- ── Acciones comunes ─────────────────────────────────────────────── -->
     <string name="accion_ajustes">Ajustes</string>
     <string name="accion_atras">Atrás</string>
-    <string name="accion_reproducir">Reproducir</string>
-    <string name="accion_pausar">Pausar</string>
-    <string name="accion_siguiente">Siguiente</string>
-    <string name="accion_anterior">Anterior</string>
     <string name="accion_cancelar">Cancelar</string>
     <string name="accion_cerrar">Cerrar</string>
     <string name="accion_aceptar">Aceptar</string>
     <string name="accion_descargar">Descargar</string>
-    <string name="accion_me_gusta">Me gusta</string>
 
     <!-- ── Inicio ───────────────────────────────────────────────────────── -->
-    <string name="home_recientes">Reproducidos recientemente</string>
     <string name="home_me_gusta">Me gusta</string>
-    <string name="home_recomendado">Recomendado para ti</string>
     <string name="home_vacio">Busca una canción para empezar</string>
     <string name="home_seleccion_rapida">Selección rápida</string>
     <string name="home_escuchar_de_nuevo">Escuchar de nuevo</string>
@@ -93,8 +86,6 @@
     <string name="error_cola_vacia">No se pudieron cargar las canciones. Inténtalo de nuevo.</string>
 
     <!-- ── Biblioteca ───────────────────────────────────────────────────── -->
-    <string name="biblioteca_titulo">Tu biblioteca</string>
-    <string name="biblioteca_musica_dispositivo">Música del dispositivo</string>
     <string name="biblioteca_me_gusta">Me gusta</string>
     <string name="biblioteca_descargas">Descargas</string>
     <string name="biblioteca_playlists">Playlists</string>
@@ -104,10 +95,8 @@
     <string name="local_sin_permiso">Necesito permiso para leer la música de tu teléfono</string>
     <string name="local_conceder_permiso">Conceder permiso</string>
     <string name="local_vacio">No se encontraron canciones en este dispositivo</string>
-    <string name="local_escaneando">Escaneando…</string>
 
     <!-- ── Reproductor / letras ─────────────────────────────────────────── -->
-    <string name="player_sin_letras">No hay letras disponibles</string>
     <string name="player_letras">Letra</string>
 
     <!-- ══════════════════════════════════════════════════════════════════ -->
@@ -117,14 +106,9 @@
 
     <!-- Secciones -->
     <string name="sec_apariencia">Apariencia</string>
-    <string name="sec_interfaz">Interfaz</string>
     <string name="sec_reproduccion">Reproducción</string>
-    <string name="sec_youtube">YouTube Music</string>
     <string name="sec_descargas">Descargas</string>
-    <string name="sec_biblioteca_local">Biblioteca local</string>
-    <string name="sec_cache">Caché</string>
     <string name="sec_letras">Letras</string>
-    <string name="sec_calidad">Calidad de audio</string>
     <string name="sec_acerca">Acerca de</string>
     <string name="sec_sonido">Sonido</string>
     <string name="sec_tus_datos">Tus datos</string>
@@ -141,7 +125,7 @@
 
     <!-- Backup de la biblioteca -->
     <string name="respaldo_exportar">Exportar backup</string>
-    <string name="respaldo_exportar_desc">Guarda tus me gusta, playlists, historial, cola y ajustes en un archivo comprimido</string>
+    <string name="respaldo_exportar_desc">Guarda tus me gusta, playlists, historial, cola, ajustes y ecualizador en un archivo comprimido</string>
     <string name="respaldo_importar">Importar backup</string>
     <string name="respaldo_importar_desc">Añade los datos de un backup sin borrar los actuales</string>
     <string name="respaldo_exportado">Backup guardado · Canciones: %1$d · Playlists: %2$d</string>
@@ -198,10 +182,6 @@
     <!-- Reproducción -->
     <string name="rep_segundo_plano">Seguir sonando al cerrar la app</string>
     <string name="rep_segundo_plano_desc">Si lo apagas, la música se detiene al quitar la app de recientes</string>
-    <string name="rep_crossfade">Fundido cruzado</string>
-    <string name="rep_crossfade_desc">Mezcla el final de una canción con el inicio de la siguiente</string>
-    <string name="rep_crossfade_valor">%1$d s</string>
-    <string name="rep_crossfade_off">Desactivado</string>
     <string name="rep_normalizar">Normalizar volumen</string>
     <string name="rep_normalizar_desc">Sube las canciones flojas y suaviza los picos</string>
     <string name="rep_ahorro_audio">Ahorro de batería</string>
@@ -213,50 +193,23 @@
     <string name="rep_ocultar_explicito_desc">No aparecen en búsquedas, recomendaciones ni listas</string>
 
     <!-- YouTube Music (códec y precarga aplicados en InnertubeClient / MusicService) -->
-    <string name="yt_datos_moviles">Reproducir con datos móviles</string>
-    <string name="yt_datos_moviles_desc">Permite el streaming fuera del WiFi</string>
-    <string name="yt_codec">Códec de audio</string>
-    <string name="yt_codec_desc">Formato preferido al transmitir</string>
-    <string name="yt_precarga">Precargar siguiente</string>
-    <string name="yt_precarga_desc">Adelanta la siguiente canción de la cola</string>
-    <string name="yt_region">Región</string>
-    <string name="yt_region_desc">País para resultados y tendencias</string>
-    <string name="yt_region_auto">Automática</string>
-    <string name="yt_cache_streams">Cachear streams</string>
-    <string name="yt_cache_streams_desc">Guarda en disco lo ya reproducido para no volver a descargarlo</string>
-    <string name="codec_aac">AAC</string>
-    <string name="codec_opus">Opus</string>
 
     <!-- Descargas -->
     <string name="ajustes_calidad_descarga">Calidad de descarga</string>
-    <string name="desc_formato">Formato</string>
-    <string name="desc_formato_desc">Contenedor del archivo descargado</string>
-    <string name="desc_carpeta">Carpeta de descargas</string>
-    <string name="desc_carpeta_desc">Dónde se guardan las canciones</string>
-    <string name="desc_carpeta_predeterminada">Carpeta de la app (predeterminada)</string>
-    <string name="desc_caratula">Incrustar carátula</string>
-    <string name="desc_caratula_desc">Guarda la portada dentro del archivo</string>
     <string name="desc_letras">Guardar letras</string>
     <string name="desc_letras_desc">Para verlas sin conexión</string>
     <string name="desc_solo_wifi">Solo con WiFi</string>
     <string name="desc_solo_wifi_desc">Las descargas esperan a tener WiFi</string>
     <string name="desc_al_like">Descargar al dar me gusta</string>
     <string name="desc_al_like_desc">Cada canción que marques con el corazón se descarga sola</string>
-    <string name="desc_simultaneas">Descargas simultáneas</string>
-    <string name="desc_simultaneas_desc">Cuántas canciones se descargan a la vez</string>
-    <string name="formato_m4a">M4A (AAC)</string>
-    <string name="formato_opus">Opus</string>
-    <string name="formato_mp3">MP3</string>
 
     <!-- Biblioteca local -->
     <string name="bib_carpetas">Carpeta de música</string>
-    <string name="bib_carpetas_desc">Dónde buscar tu música local</string>
     <string name="bib_carpetas_todas">Todo el teléfono</string>
     <string name="bib_carpetas_usar_todo">Usar todo el teléfono</string>
     <string name="bib_carpetas_usar_todo_desc">Quita la carpeta elegida</string>
     <string name="bib_actualizar">Buscar música nueva</string>
     <string name="bib_actualizar_desc">Vuelve a revisar el teléfono</string>
-    <string name="bib_actualizando">Actualizando biblioteca…</string>
     <string name="bib_actualizada">Biblioteca actualizada</string>
 
     <!-- Caché -->
@@ -266,7 +219,6 @@
     <string name="cache_limpiar">Liberar espacio</string>
     <string name="cache_limpiar_desc">Borra el audio temporal y las portadas guardadas. Descargas, Me gusta y playlists no se tocan.</string>
     <string name="cache_limpiada">Espacio liberado</string>
-    <string name="cache_uso_actual">En uso: %1$s</string>
 
     <!-- Letras -->
     <string name="letras_mostrar">Mostrar letras</string>
@@ -280,8 +232,6 @@
     <string name="letras_fuente_kugou_desc">No consulta LRCLIB. KuGou no trae las palabras sincronizadas</string>
     <string name="letras_relleno_desc">En la letra a pantalla completa, la línea que suena se va llenando de blanco al ritmo de la voz. Usa un poco más de procesador</string>
     <string name="letras_mostrar_desc">Muestra letras sincronizadas en la pantalla de reproducción</string>
-    <string name="letras_auto">Mostrar automáticamente</string>
-    <string name="letras_auto_desc">Abre las letras al empezar la canción</string>
     <string name="letras_tamano">Tamaño del texto</string>
     <string name="letras_fuente">Letra de %1$s</string>
     <string name="letras_no_sincronizada">Letra no sincronizada · %1$s</string>
@@ -289,7 +239,6 @@
     <string name="letras_retraso">Sincronía de la letra</string>
     <string name="letras_retraso_desc">Si la letra va adelantada (p. ej. con auriculares Bluetooth), súbelo</string>
     <string name="letras_retraso_valor">%1$+.1f s</string>
-    <string name="letras_tamano_desc">Tamaño del texto de las letras</string>
     <string name="letras_tamano_valor">%1$d</string>
 
     <!-- Calidad de audio -->
@@ -320,14 +269,16 @@
     <string name="importar_ayuda">Pega el enlace de una playlist o álbum de YouTube o YouTube Music (pública o no listada; las privadas no se pueden). Si ya la importaste, se añaden las canciones nuevas.</string>
     <string name="importar_accion">Importar</string>
     <string name="importar_cargando">Importando…</string>
-    <string name="importar_hecho">«%1$s» importada con %2$d canciones</string>
+    <plurals name="importar_hecho">
+        <item quantity="one">«%1$s» importada con %2$d canción</item>
+        <item quantity="other">«%1$s» importada con %2$d canciones</item>
+    </plurals>
     <string name="importar_listo">Listo</string>
     <string name="importar_enlace_malo">Ese enlace no es de una playlist de YouTube</string>
     <string name="importar_error">No se pudo importar. ¿Es privada o no tienes conexión?</string>
     <string name="playlist_opciones">Opciones de %1$s</string>
     <string name="playlist_nombre">Nombre</string>
     <string name="accion_crear">Crear</string>
-    <string name="biblioteca_musica_dispositivo_desc">Reproduce los archivos guardados en tu teléfono</string>
     <string name="biblioteca_vacia">Tu biblioteca está vacía</string>
     <string name="playlist_crear">Crear playlist</string>
     <string name="artistas_vacio">Escucha canciones para ver artistas</string>
@@ -357,7 +308,6 @@
     <string name="player_letra_de">Letra de %1$s</string>
     <string name="player_artista">Artista</string>
     <string name="descargas_vacio">No hay descargas</string>
-    <string name="playlist_crea_primero">Crea una playlist primero en Biblioteca</string>
     <!-- Cortos a propósito: en 360 dp los dos se leían «Reproducir». -->
     <string name="playlist_reproducir_orden">Reproducir</string>
     <string name="playlist_reproducir_aleatorio">Aleatorio</string>
@@ -368,8 +318,8 @@
     <string name="playlist_error_quitar">No se pudo quitar de la playlist</string>
     <string name="playlist_vacia">Esta playlist está vacía</string>
     <string name="accion_compartir">Compartir</string>
+    <string name="compartir_del_telefono">Canciones del teléfono (sin enlace):</string>
     <string name="reordenar">Reordenar</string>
-    <string name="sleep_minutos">%1$d minutos</string>
     <!-- Temporizador de sueño (AA) -->
     <string name="sleep_restante">Quedan %1$s</string>
     <string name="sleep_activar">Activar</string>
@@ -407,7 +357,6 @@
     <string name="error_timeout">Tiempo de espera agotado</string>
     <string name="error_timeout_repro">No se pudo reproducir esta canción (tardó demasiado). Inténtalo de nuevo.</string>
     <string name="error_reproduccion">Error de reproducción (%1$d)</string>
-    <string name="error_sin_audio">No se pudo obtener el audio.\nPrueba con otra canción.</string>
     <!-- Perfiles de gusto -->
     <string name="perfiles_titulo">Perfiles de gusto</string>
     <string name="perfiles_desc">Cada perfil tiene su propio historial, recomendaciones, Me gusta, playlists, descargas y cola.</string>
@@ -491,4 +440,55 @@
     <string name="act_notif_lista">ExtMusic %1$s lista para instalar</string>
     <string name="act_notif_lista_texto">Toca para instalarla.</string>
 
+    <string name="eq_titulo">Ecualizador</string>
+    <string name="eq_activado">Activado</string>
+    <string name="eq_desactivado">Desactivado</string>
+    <string name="eq_usar">Usar ecualizador</string>
+    <string name="eq_con_ahorro">Con «Ahorro de batería» activado puede no tener efecto</string>
+    <string name="eq_no_disponible">Este teléfono no tiene ecualizador</string>
+    <string name="eq_volver">Volver</string>
+    <string name="eq_plano">Plano</string>
+    <string name="eq_bajos">Bajos</string>
+    <string name="eq_voz">Voz</string>
+    <string name="eq_agudos">Agudos</string>
+    <string name="eq_rock">Rock</string>
+    <string name="widget_anadir">Añadir widget</string>
+    <string name="widget_anadir_desc">Pone los controles en la pantalla de inicio</string>
+    <string name="widget_a_mano">Añádelo desde la pantalla de inicio: mantén pulsado un hueco y elige Widgets</string>
+    <string name="widget_sin_cancion">Nada sonando</string>
+    <string name="widget_abrir">Abrir ExtMusic</string>
+    <string name="widget_anterior">Anterior</string>
+    <string name="widget_reproducir">Reproducir</string>
+    <string name="widget_pausar">Pausar</string>
+    <string name="widget_siguiente">Siguiente</string>
+    <string name="eq_para_el">Los cambios se guardan para esta salida</string>
+    <string name="eq_altavoz">Altavoz del teléfono</string>
+    <string name="eq_cable">Auriculares con cable</string>
+    <string name="eq_otros">Otros dispositivos guardados</string>
+    <string name="eq_a_medida">A medida</string>
+    <string name="eq_olvidar">Olvidar %1$s</string>
+    <string name="resumen_titulo">Tu resumen</string>
+    <string name="resumen_desc">Lo que más escuchas</string>
+    <string name="resumen_dia">Día</string>
+    <string name="resumen_semana">Semana</string>
+    <string name="resumen_mes">Mes</string>
+    <string name="resumen_anio">Año</string>
+    <string name="resumen_siempre">Siempre</string>
+    <string name="resumen_vacio">Nada todavía en este periodo. Se anota a partir de ahora, según escuches.</string>
+    <plurals name="resumen_reproducciones">
+        <item quantity="one">escucha</item>
+        <item quantity="other">escuchas</item>
+    </plurals>
+    <plurals name="resumen_canciones">
+        <item quantity="one">canción</item>
+        <item quantity="other">canciones</item>
+    </plurals>
+    <string name="resumen_aprox">aprox.</string>
+    <string name="resumen_artistas">Artistas que más escuchas</string>
+    <string name="resumen_top">Canciones que más escuchas</string>
+    <string name="resumen_perfil">Perfil: %1$s</string>
+    <plurals name="resumen_veces">
+        <item quantity="one">%1$d vez</item>
+        <item quantity="other">%1$d veces</item>
+    </plurals>
 </resources>

@@ -764,7 +764,7 @@ private fun DialogoImportarPlaylist(playlistVm: PlaylistViewModel, onCerrar: () 
                     Text(stringResource(R.string.importar_cargando))
                 }
                 is PlaylistViewModel.EstadoImportacion.Hecho ->
-                    Text(stringResource(R.string.importar_hecho, e.nombre, e.canciones))
+                    Text(androidx.compose.ui.res.pluralStringResource(R.plurals.importar_hecho, e.canciones, e.nombre, e.canciones))
                 else -> Column {
                     Text(stringResource(R.string.importar_ayuda), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))

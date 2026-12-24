@@ -1,0 +1,9 @@
+• New logo, with themed icon (Android 13+).
+• Equalizer, with settings for each speaker or headphones.
+• Home screen widget.
+• Your summary: what you play most by day, week, month or year.
+• Backups include the equalizer and your listening history.
+• Importing can restore missing downloads.
+• Sharing a playlist now includes songs stored on the phone.
+• Importing a playlist no longer reorders yours.
+• The last song no longer gets stuck if it fails.

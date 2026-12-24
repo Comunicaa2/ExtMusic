@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_fondo" android:gravity="center_horizontal" android:padding="16dp">
+<ImageView android:id="@+id/widget_portada" android:layout_width="match_parent" android:layout_height="0dp" android:contentDescription="@string/widget_abrir" android:src="@drawable/widget_nota" android:layout_weight="1" />
+<LinearLayout android:id="@+id/widget_info" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="12dp">
+<TextView android:id="@+id/widget_titulo" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:gravity="center" android:textColor="@color/widget_texto" android:textSize="18sp" android:textStyle="bold" />
+<TextView android:id="@+id/widget_artista" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:gravity="center" android:textColor="@color/widget_texto2" android:textSize="13sp" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center" android:layout_marginTop="8dp">
+<ImageButton android:id="@+id/widget_anterior" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:background="@android:color/transparent" android:contentDescription="@string/widget_anterior" android:src="@drawable/widget_anterior" />
+<ImageButton android:id="@+id/widget_alternar" android:layout_width="80dp" android:layout_height="56dp" android:background="@drawable/widget_boton" android:contentDescription="@string/widget_reproducir" android:src="@drawable/widget_reproducir" />
+<ImageButton android:id="@+id/widget_siguiente" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:background="@android:color/transparent" android:contentDescription="@string/widget_siguiente" android:src="@drawable/widget_siguiente" />
+</LinearLayout>
+</LinearLayout>

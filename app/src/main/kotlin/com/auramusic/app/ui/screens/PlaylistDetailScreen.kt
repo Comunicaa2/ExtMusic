@@ -264,9 +264,8 @@ fun PlaylistDetailScreen(playlistId: String, navController: NavController, playe
 }
 
 /**
- * Comparte la playlist como texto (nombre + lista numerada) por cualquier app. Cada
- * canción de YouTube lleva debajo su enlace de YouTube Music (1.4.4); las del teléfono,
- * que no tienen enlace, van solo con el nombre.
+ * Comparte la playlist como texto por cualquier app: el nombre, los enlaces de las
+ * canciones de YouTube y, aparte, las del teléfono con su nombre (no tienen enlace).
  */
 internal fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<SongEntity>) {
     // Un enlace por cada 50 canciones (el tope de YouTube): abre una lista temporal sin
@@ -274,11 +273,16 @@ internal fun compartirPlaylist(ctx: Context, nombre: String, canciones: List<Son
     val ids = canciones.mapNotNull { com.auramusic.app.ui.components.enlaceYouTubeMusic(it)?.substringAfter("?v=") }
     val texto = buildString {
         appendLine(nombre)
-        if (ids.isNotEmpty()) ids.chunked(MAXIMO_POR_ENLACE).forEach {
+        ids.chunked(MAXIMO_POR_ENLACE).forEach {
             appendLine("https://www.youtube.com/watch_videos?video_ids=" + it.joinToString(","))
-        } else canciones.forEachIndexed { i, s ->   // solo del teléfono: no hay enlaces
-            appendLine("${i + 1}. ${s.title} — ${s.artist}")
         }
+        // Las del teléfono no tienen enlace: van con su nombre para que no se pierdan.
+        val delTelefono = canciones.filter { com.auramusic.app.ui.components.enlaceYouTubeMusic(it) == null }
+        if (ids.isNotEmpty() && delTelefono.isNotEmpty()) {
+            appendLine()
+            appendLine(ctx.getString(R.string.compartir_del_telefono))
+        }
+        delTelefono.forEachIndexed { i, s -> appendLine("${i + 1}. ${s.title} — ${s.artist}") }
     }.trimEnd()
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

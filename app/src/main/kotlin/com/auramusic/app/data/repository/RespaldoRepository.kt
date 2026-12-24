@@ -162,6 +162,7 @@ class RespaldoRepository @Inject constructor(
                 relaciones = db.playlistDao().todasLasRelaciones().groupBy { it.playlistId }
             )
         }
+        val escuchas = RespaldoEscuchas.exportar(contexto)
         // De qué perfil es: al importar vuelve a ese y no al que esté activo.
         val cola = leerCola()?.copy(perfil = ColasPorPerfil.dueno(contexto) ?: db.perfilDao().activoId(),
             aleatorio = preferencias.ajustes.first().colaAleatoria)
@@ -178,7 +179,8 @@ class RespaldoRepository @Inject constructor(
             },
             ajustes = preferencias.ajustes.first().aRespaldo(),
             cola = cola,
-            perfiles = foto.perfiles
+            perfiles = foto.perfiles.map { it.copy(escuchas = escuchas[it.id].orEmpty()) },
+            ecualizador = RespaldoEcualizador.exportar(contexto)
         )
     }
 
@@ -198,11 +200,12 @@ class RespaldoRepository @Inject constructor(
         todo.perfiles.forEach { p ->
             p.historial.forEach { h -> pesos[h.id] = (pesos[h.id] ?: 0L) + peso(HistorialRespaldo.serializer(), h) }
             p.descargas?.forEach { id -> pesos[id] = (pesos[id] ?: 0L) + id.length + 3 }
+            p.escuchas.forEach { e -> pesos[e.id] = (pesos[e.id] ?: 0L) + peso(EscuchaRespaldo.serializer(), e) }
         }
         val listas = todo.playlists.map { PartirRespaldo.Lista(it.id, it.canciones, peso(PlaylistRespaldo.serializer(), it)) }
         val ids = todo.canciones.map { it.id }
         val cabecera = peso(Respaldo.serializer(), todo.copy(canciones = emptyList(), playlists = emptyList(),
-            perfiles = todo.perfiles.map { it.copy(historial = emptyList(), descargas = emptyList()) }))
+            perfiles = todo.perfiles.map { it.copy(historial = emptyList(), descargas = emptyList(), escuchas = emptyList()) }))
         // El peso es aproximado: se deja margen y, si alguna parte aún no cabe, se aprieta.
         for (presupuesto in listOf(MAX_TEXTO * 9 / 10, MAX_TEXTO / 2, MAX_ARCHIVO * 9 / 10)) {
             val partes = armarPartes(todo, PartirRespaldo.repartir(
@@ -222,9 +225,11 @@ class RespaldoRepository @Inject constructor(
                 playlists = todo.playlists.filter { it.id in listas },
                 ajustes = todo.ajustes.takeIf { i == 0 },
                 cola = todo.cola.takeIf { i == 0 },
+                ecualizador = todo.ecualizador.takeIf { i == 0 },
                 perfiles = todo.perfiles.map { p ->
                     p.copy(historial = p.historial.filter { it.id in parte.canciones },
-                        descargas = p.descargas.orEmpty().filter { it in parte.canciones })
+                        descargas = p.descargas.orEmpty().filter { it in parte.canciones },
+                        escuchas = p.escuchas.filter { it.id in parte.canciones })
                 },
                 parte = (i + 1).takeIf { repartidas.size > 1 },
                 partes = repartidas.size.takeIf { it > 1 }
@@ -295,11 +300,16 @@ class RespaldoRepository @Inject constructor(
             val existentes = songDao.todosLosIds().toHashSet()
             val nuevas = cancionesValidas.filter { it.id !in existentes }.map { r ->
                 r.aEntidad().copy(isLiked = false, playCount = 0, lastPlayed = 0, noRecomendar = false)
-                    .conDescargaValida().also { nueva ->
-                        if (r.isDownloaded && !nueva.isDownloaded && ID_YOUTUBE.matches(nueva.id)) porDescargar += nueva
-                    }
+                    .conDescargaValida()
             }
             songDao.upsert(nuevas)
+            // Por recuperar: descargadas en el backup que aquí no lo están, sean nuevas o
+            // ya estuvieran. Así volver a importar la copia las ofrece otra vez.
+            val enElBackup = cancionesValidas.filter { it.isDownloaded && ID_YOUTUBE.matches(it.id) }
+                .map { it.id }.toHashSet()
+            if (enElBackup.isNotEmpty()) {
+                porDescargar += songDao.todas().filter { !it.isDownloaded && it.id in enElBackup }
+            }
             val idsValidos = existentes + nuevas.map { it.id }
 
             // Perfiles: cada uno se fusiona SOLO con el de su mismo id o se crea; nunca
@@ -332,14 +342,10 @@ class RespaldoRepository @Inject constructor(
                     createdAt = it.creada)
             })
             // Solo se relacionan canciones que existen (la FK lo exige). Las que ya
-            // estaban en la playlist conservan su posición (IGNORE).
-            playlistDao.relacionarSiNoExisten(
-                aceptadas.flatMap { p ->
-                    p.canciones.filter { it in idsValidos }.mapIndexed { i, id ->
-                        PlaylistSongCrossRef(playlistId = p.id, songId = id, position = i)
-                    }
-                }
-            )
+            // estaban en la playlist conservan su posición y las nuevas van al final.
+            aceptadas.forEach { p ->
+                playlistDao.anadirNuevasAlFinal(p.id, p.canciones.filter { it in idsValidos })
+            }
             playlistsImportadas = aceptadas.size
 
             // Descargas de cada perfil. Un backup de antes de la 1.4.4 no las trae:
@@ -368,6 +374,11 @@ class RespaldoRepository @Inject constructor(
             }
             preferencias.restaurar(nuevos); true
         } ?: false
+        respaldo.ecualizador?.let { RespaldoEcualizador.importar(contexto, it) }
+        val fichas = cancionesValidas.associate { it.id to it.aEntidad() }
+        perfilesArchivo.filter { it.id in destinos }.forEach {
+            RespaldoEscuchas.importar(contexto, it.id, it.escuchas, fichas)
+        }
         // La cola vuelve a su perfil. Sin el dato (backups de antes), al activo; si su
         // perfil no entró, no se mete en otro. `destinos` ya está validado.
         val cola = respaldo.cola?.takeIf { it.perfil == null || it.perfil in destinos }
@@ -585,7 +596,9 @@ private data class Respaldo(
     val perfiles: List<PerfilRespaldo> = emptyList(),
     // Desde la 1.4.4, solo en una copia en partes.
     val parte: Int? = null,
-    val partes: Int? = null
+    val partes: Int? = null,
+    // Desde la 1.4.6. Las versiones anteriores lo ignoran.
+    val ecualizador: Map<String, String>? = null
 )
 
 @Serializable
@@ -604,7 +617,9 @@ private data class PerfilRespaldo(
     val creado: Long = 0,
     val historial: List<HistorialRespaldo> = emptyList(),
     // Desde la 1.4.4: ids de sus descargas. null en backups anteriores.
-    val descargas: List<String>? = null
+    val descargas: List<String>? = null,
+    // Desde la 1.4.6: lo escuchado cada día. Las versiones anteriores lo ignoran.
+    val escuchas: List<EscuchaRespaldo> = emptyList()
 )
 
 /** Lo de una canción en un perfil. */

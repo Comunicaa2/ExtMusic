@@ -144,8 +144,6 @@ class PlayerViewModel @Inject constructor(
     // (p. ej. no se pudo cargar el Mix); null = reintentar la reproducción.
     private var reintentoPendiente: (() -> Unit)? = null
     private var watchdogJob: Job? = null      // Bug U: corta el "cargando" infinito
-    // Canción pintada sin sonar (cola restaurada en pausa): se cuenta al empezar a sonar.
-    private var reproduccionPendiente: String? = null
     // Mix, Aleatorio o "Reproducir todo" que se está pidiendo.
     private var trabajoLista: Job? = null
     // El servicio cambió de cola (otro perfil). La primera vez que se anota el dueño
@@ -197,7 +195,6 @@ class PlayerViewModel @Inject constructor(
         trabajoLista?.cancel()
         origenCola.value = prefsCola.getString("origen", null)
         colaActual = emptyList()
-        reproduccionPendiente = null
         // Un "cargando" o un error de la anterior no se quedan a la vista.
         cancelarWatchdog()
         cambiandoCancion = false
@@ -396,12 +393,6 @@ class PlayerViewModel @Inject constructor(
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying.value = playing
                 if (playing) { cancelarWatchdog(); startTick() } else stopTick()
-                // La canción que se pintó en pausa (cola restaurada) cuenta al sonar.
-                val pendiente = reproduccionPendiente
-                if (playing && pendiente != null && pendiente == mc.currentMediaItem?.mediaId) {
-                    reproduccionPendiente = null
-                    viewModelScope.launch { songDao.incrementPlayCount(pendiente) }
-                }
             }
             // Cada vez que ExoPlayer pasa de pista (manual o automático) pintamos
             // la canción actual desde su mediaId. Es el ÚNICO lugar donde cambia
@@ -426,9 +417,7 @@ class PlayerViewModel @Inject constructor(
                 // Solo cuenta como escuchada si suena: restaurar la cola (al abrir la
                 // app o al importar un backup) la pone en pausa y no debe entrar en el
                 // historial del perfil activo. Si no suena aún, cuenta al empezar.
-                val sonando = mc.isPlaying
-                reproduccionPendiente = if (sonando) null else id
-                pintarCancion(id, item, contar = sonando)
+                pintarCancion(id, item)
             }
             override fun onPlaybackStateChanged(state: Int) {
                 val mc2 = mediaController ?: return
@@ -491,7 +480,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     // Pinta currentSong + letras + badge a partir del id de la pista que empezó.
-    private fun pintarCancion(id: String, item: MediaItem, contar: Boolean) {
+    private fun pintarCancion(id: String, item: MediaItem) {
         viewModelScope.launch {
             errorMessage.value = null
             val deCola = colaActual.find { it.id == id }
@@ -509,7 +498,6 @@ class PlayerViewModel @Inject constructor(
             precargarPortadaSiguiente()
             // Registra la canción nueva (de YouTube) si aún no estaba en BD.
             if (guardada == null && deCola != null && deCola.title.isNotBlank()) songDao.upsert(deCola)
-            if (contar) songDao.incrementPlayCount(id)
 
             // Badge de calidad: aprox. por la calidad descargada o por la preferencia.
             qualityBadge.value =

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fijo en los dos modos: los lanzadores guardan el icono y no lo cambian con el tema. -->
+<resources>
+    <color name="icono_fondo">#FF000000</color>
+    <color name="icono_marca">#FFFFFFFF</color>
+</resources>

@@ -118,8 +118,7 @@ class PlaylistViewModel @Inject constructor(
      */
     fun cargarCanciones(playlistId: String, onCargado: (List<SongEntity>) -> Unit) {
         viewModelScope.launch {
-            val canciones = playlistDao.getPlaylistSongs(playlistId).first()
-            onCargado(canciones)
+            intentar { playlistDao.getPlaylistSongs(playlistId).first() }?.let(onCargado)
         }
     }
 

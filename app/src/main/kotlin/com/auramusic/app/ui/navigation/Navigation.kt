@@ -41,6 +41,8 @@ sealed class Screen(val route: String) {
     object NowPlaying : Screen("now_playing")
     object Downloads  : Screen("downloads")
     object Settings   : Screen("settings")
+    object Ecualizador : Screen("ecualizador")
+    object Resumen    : Screen("resumen")
     object Local      : Screen("local")   // música del dispositivo (Fase 1)
     object PlaylistDetail : Screen("playlist/{playlistId}") {   // Mejora 9
         fun createRoute(id: String) = "playlist/${android.net.Uri.encode(id)}"
@@ -113,6 +115,12 @@ fun AuraNavHost(navController: NavHostController, playerViewModel: PlayerViewMod
         }
         composable(Screen.Settings.route) {
             SettingsScreen(navController)
+        }
+        composable(Screen.Resumen.route) {
+            com.auramusic.app.ui.screens.ResumenScreen(navController)
+        }
+        composable(Screen.Ecualizador.route) {
+            com.auramusic.app.ui.screens.EcualizadorScreen(navController)
         }
         composable(Screen.Local.route) {
             CancionesLocalesScreen(navController, playerViewModel)

@@ -76,11 +76,15 @@ class MusicService : MediaSessionService() {
     // Para cambiar de cola al cambiar de perfil (ver cambiarColaDe).
     @javax.inject.Inject lateinit var perfilDao: com.auramusic.app.data.db.PerfilDao
     private var ampliacion: Job? = null   // la radio que se está pidiendo
+    // Canción desde la que se quiso saltar mientras la radio se estaba pidiendo.
+    private var saltarDesde: String? = null
 
     @Volatile private var permitirSegundoPlano = true
 
     // Ajuste "Normalizar volumen" (Android 9+): compresor sobre la sesión de audio.
     private val normalizador = NormalizadorVolumen()
+    private val ecualizador by lazy { Ecualizador(this) }
+    private var widget: com.auramusic.app.widget.ActualizadorWidget? = null
 
     // Bug D: contador de reintentos por pista. Una URL de stream puede caducar en
     // segundo plano; al re-preparar, el ResolvingDataSource pide una URL fresca.
@@ -160,6 +164,9 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        // La notificación de reproducción, con el símbolo de ExtMusic.
+        setMediaNotificationProvider(androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).build()
+            .apply { setSmallIcon(com.auramusic.app.R.drawable.ic_notificacion) })
 
         // IMPORTANTE: Sin headers custom. Las URLs de YouTube CDN (googlevideo.com)
         // y de NewPipe se autentican mediante parámetros en la URL misma.
@@ -357,10 +364,13 @@ class MusicService : MediaSessionService() {
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 normalizador.setSesion(audioSessionId)
+                ecualizador.setSesion(audioSessionId)
             }
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 reintentos = 0
                 reparadas.clear()
+                // Otra cola: los fallos de la anterior no cuentan para esta.
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) saltosSeguidos = 0
                 anclar(player.currentPosition)
                 guardarPosicion()
                 item?.let { reproduccionAutomatica.registrar(it) }
@@ -397,6 +407,9 @@ class MusicService : MediaSessionService() {
         // Mantiene en caché el ajuste de reproducción en segundo plano (Fase 2)
         // para consultarlo sin bloquear en onTaskRemoved.
         normalizador.setSesion(player.audioSessionId)
+        ecualizador.setSesion(player.audioSessionId)
+        player.addListener(ContadorEscuchas(this, player, songDao, perfilDao, scope))
+        widget = com.auramusic.app.widget.ActualizadorWidget(this, player, scope).also { player.addListener(it) }
         player.repeatMode = colaGuardada.getInt(ColasPorPerfil.REPETIR, Player.REPEAT_MODE_OFF)
         restaurarCola()
         colaGuardada.registerOnSharedPreferenceChangeListener(colaImportada)
@@ -758,9 +771,16 @@ class MusicService : MediaSessionService() {
 
     private fun extenderCola(saltar: Boolean = true) {
         // Con "Repetir toda la cola" la cola vuelve a empezar: no se le añade radio.
-        if (extendiendo || !autoplayActivo || player.repeatMode == Player.REPEAT_MODE_ALL) return
+        if (!autoplayActivo || player.repeatMode == Player.REPEAT_MODE_ALL) return
         val actual = player.currentMediaItem ?: return
+        if (extendiendo) {
+            // La petición en curso puede ser la que no salta: se le anota que ahora sí.
+            // Sin esto, si la última canción fallaba entretanto, se quedaba parada en ella.
+            if (saltar) saltarDesde = actual.mediaId
+            return
+        }
         extendiendo = true
+        saltarDesde = null
         ampliacion = scope.launch {
             try {
                 val cola = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
@@ -769,7 +789,9 @@ class MusicService : MediaSessionService() {
                 if (nuevos.isEmpty()) return@launch
                 val primero = player.mediaItemCount
                 player.addMediaItems(nuevos)
-                if (saltar || player.playbackState == Player.STATE_ENDED) {
+                // Solo si sigue en la misma canción: si ya se puso otra, no se le quita.
+                if (saltar || player.playbackState == Player.STATE_ENDED ||
+                    saltarDesde == player.currentMediaItem?.mediaId) {
                     player.seekToDefaultPosition(primero)
                     player.prepare()
                     player.play()
@@ -829,7 +851,7 @@ class MusicService : MediaSessionService() {
             startForeground(
                 7302,
                 NotificationCompat.Builder(this, CANAL_TEMPORIZADOR)
-                    .setSmallIcon(com.auramusic.app.R.mipmap.ic_launcher)
+                    .setSmallIcon(com.auramusic.app.R.drawable.ic_notificacion)
                     .setContentTitle(getString(com.auramusic.app.R.string.app_name))
                     .build()
             )
@@ -846,6 +868,8 @@ class MusicService : MediaSessionService() {
         colaGuardada.unregisterOnSharedPreferenceChangeListener(colaImportada)
         mediaSession?.run { player.release(); release(); mediaSession = null }
         normalizador.liberar()
+        ecualizador.liberar()
+        widget?.alCerrar()
         sleepJob?.cancel(); scope.cancel()
         super.onDestroy()
     }
@@ -879,7 +903,7 @@ class MusicService : MediaSessionService() {
             )
         }
         val notif = NotificationCompat.Builder(this, CANAL_TEMPORIZADOR)
-            .setSmallIcon(com.auramusic.app.R.mipmap.ic_launcher)
+            .setSmallIcon(com.auramusic.app.R.drawable.ic_notificacion)
             .setContentTitle(getString(com.auramusic.app.R.string.sleep_notif_titulo))
             .setAutoCancel(true)
             .build()
